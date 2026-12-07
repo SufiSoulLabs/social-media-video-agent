@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Seam-based regression & broadcast integration test suite for Exhibit B Apex Studio v10.0.
+
+Verifies every critical visual, Chrome/Chromium 2.5D web stage, PIL fallback, 3-bus audio,
+8-dimension anti-slop/SEO linter, 18-gate QA, and closed-loop 0->100K growth invariant:
+1. All 6 bundled OFL fonts (Inter-Variable, Newsreader-Variable, InstrumentSerif, IBMPlexMono) + dark_room_ir.wav load cleanly
+2. Adaptive CIE-Lab cutout matting + native PNG alpha passthrough + Sobel Gold X-Ray alpha
+3. 3-bus audio stem isolation across all 6 documentary arrangements + spoken-currency normalization + multi-word/occurrence beat sync + unmatched cue telemetry
+4. 8-dimension linter catches AI-slop clichés, high FK grade, mostly-text Reels, split_evidence/kicker dupes, missing send_persona/search_keyword, and template repetition
+5. Chrome/Chromium 2.5D web_stage renders ALL 30 archetypes + all 6 distinct presets with 0px HUD spill, 0px stage overflow, >=4.5:1 contrast, all 4 font families loaded, centralized beat-stamp DOM rendering, non-piercing callout pins, and ZERO paper<->noir cut color-inversion flash
+6. Full end-to-end MP4 encode + 18-gate Broadcast QA passes on BOTH --renderer web AND --renderer pil (+ Carousel Cover/Closer + Story Card + --music-wav)
+7. Closed-loop growth_ops.py passes init, score-topics, add-outlier, draft-skeleton, platform-native IG/YT log, exact cliff-to-scene mapping, Bonferroni z-test log-ab, rebalance, unique-episode diagnose, schedule, batch
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+import audio_engine as ae
+import gauntlet_critic as gc_mod
+import growth_ops as go
+import make_video as mv
+import qa_engine as qa
+import visual_primitives as vp
+import web_renderer as wr
+
+
+def test_bundled_fonts_real_truetype() -> None:
+    for fname in (
+        "InstrumentSerif-Regular.ttf",
+        "InstrumentSerif-Italic.ttf",
+        "IBMPlexMono-Bold.ttf",
+        "Inter-Variable.ttf",
+        "Newsreader-Variable.ttf",
+        "Newsreader-Italic-Variable.ttf",
+    ):
+        p = vp.ASSETS / fname
+        assert p.exists() and p.stat().st_size > 10_000, f"Missing bundled font: {p}"
+        ft = ImageFont.truetype(str(p), 36)
+        assert ft.getlength("EXHIBIT B // $5.75") > 120
+    ir_p = vp.ASSETS / "inst" / "dark_room_ir.wav"
+    assert ir_p.exists() and ir_p.stat().st_size > 8_000, f"Missing bundled IR: {ir_p}"
+    f_reg, f_bold = vp.get_font("sans", 36), vp.get_font("sans_b", 36)
+    assert isinstance(f_reg, ImageFont.FreeTypeFont) and isinstance(f_bold, ImageFont.FreeTypeFont)
+    assert f_bold.getlength("EXHIBIT") >= f_reg.getlength("EXHIBIT")
+    assert mv.run_doctor() == 0
+
+
+def test_cutout_cie_lab_and_native_alpha_passthrough() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        # 1. Warm cotton-paper plate with interior cream highlight (CIE-Lab flood-fill must preserve interior!)
+        p = tp / "cup.png"
+        im = Image.new("RGB", (480, 360), "#F7F3EA")
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([140, 60, 340, 300], radius=24, fill="#161F30")
+        d.rounded_rectangle([156, 76, 324, 284], radius=16, fill="#F7F3EA")
+        d.rectangle([156, 150, 324, 210], fill="#8C5E08")
+        im.save(p)
+
+        cut, sh = vp.load_cutout_plate(str(p), 320, 260)
+        assert cut.mode == "RGBA" and sh.mode == "RGBA"
+        assert cut.getpixel((0, 0))[3] == 0
+        cx, cy = cut.width // 2, int(cut.height * 0.30)
+        assert cut.getpixel((cx, cy))[3] >= 240, f"Interior cream punched out: alpha={cut.getpixel((cx, cy))[3]}"
+        xr = vp.make_xray_twin(cut)
+        assert xr.mode == "RGBA" and xr.size == cut.size
+        assert xr.getpixel((0, 0))[3] == 0 and xr.getpixel((cx, cy))[3] >= 240
+
+        # Regression: two distinct transient Images (same size/GC-reused id) must never collide in _XRAY_CACHE
+        im_a = Image.new("RGB", (120, 90), "#161F30")
+        ImageDraw.Draw(im_a).rectangle([10, 10, 50, 80], fill="#F7F3EA")
+        xr_a = vp.make_xray_twin(im_a)
+        del im_a
+        im_b = Image.new("RGB", (120, 90), "#161F30")
+        ImageDraw.Draw(im_b).ellipse([60, 10, 110, 80], fill="#C62828")
+        xr_b = vp.make_xray_twin(im_b)
+        assert xr_a.tobytes() != xr_b.tobytes(), "make_xray_twin returned stale cached image after GC"
+
+        # 2. Native transparent RGBA PNG must pass through alpha untouched
+        p_alpha = tp / "native_alpha.png"
+        rgba_im = Image.new("RGBA", (320, 240), (0, 0, 0, 0))
+        ImageDraw.Draw(rgba_im).ellipse([80, 40, 240, 200], fill=(247, 243, 234, 255))
+        rgba_im.save(p_alpha)
+        cut_a, _ = vp.load_cutout_plate(str(p_alpha), 260, 200)
+        assert cut_a.getpixel((0, 0))[3] == 0
+        assert cut_a.getpixel((cut_a.width // 2, cut_a.height // 2))[3] == 255
+
+
+def test_3bus_audio_6_arrangements_phrase_sync_and_telemetry() -> None:
+    scenes = [
+        {"type": "match_cut", "frames": ["$5.75", "38¢", "15X"], "narration": "Every morning you pay five seventy-five."},
+        {"type": "chat_thread", "messages": [{"text": "Fee posted"}], "beats": [
+            {"at_word": "line four", "action": "circle"},
+            {"at_word": "fee#2", "action": "stamp", "label": "HIDDEN"},
+            {"at_word": "nonexistent_word_xyz", "action": "callout", "label": "MISS"},
+        ], "narration": "Look at fee one on line four and fee two below."},
+        {"type": "search_bar", "twist": True, "query": "SEC 10-K", "narration": "That single fee adds forty-four dollars."},
+        {"type": "timeline_scrubber", "stops": [{"year": "1995", "title": "Start"}, {"year": "2026", "title": "Now"}], "narration": "Which is why you check line four."},
+    ]
+    metas = [
+        {"index": i, "start": i * 3.2, "end": (i + 1) * 3.2, "dur": 3.2,
+         "words": ae.estimate_word_timings(sc["narration"], 2.8, i * 3.2 + 0.1)}
+        for i, sc in enumerate(scenes)
+    ]
+    ev = ae.compute_scene_events(scenes, metas)
+    assert len(ev[1]["beats"]) == 3
+    assert ev[1]["beats"][1]["at_s"] > ev[1]["beats"][0]["at_s"], "Occurrence selector fee#2 must land after line four"
+    assert len(ev[1]["unmatched_cues"]) == 1 and "nonexistent_word_xyz" in ev[1]["unmatched_cues"][0]
+
+    for mood in ("monocle_warm", "investigative_noir", "bloomberg_kinetic", "opdoc_minimal", "thriller_pulse", "apple_clean"):
+        music, foley = ae.build_music_and_foley_stems(12.8, scenes, metas, ev, mood, loop_mode=True)
+        m_rms = float(np.sqrt(np.mean(music[: int(5.5 * ae.SR)] ** 2)))
+        assert m_rms > 0.05, f"Music stem crushed on mood={mood}: rms={m_rms}"
+        i0, i1 = int((6.4 - 0.22) * ae.SR), int((6.4 - 0.02) * ae.SR)
+        assert float(np.sqrt(np.mean(music[i0:i1] ** 2))) < 1e-4, f"Pre-twist music not silent on {mood}"
+        assert float(np.sqrt(np.mean(foley[i0:i1] ** 2))) < 1e-4, f"Pre-twist foley not silent on {mood}"
+    assert ae.strip_pause_tags("Wait [pause:0.35] now.") == "Wait now."
+    # v10.0 spoken-currency normalization & multi-word WordBoundary splitter
+    assert ae.normalize_for_tts("Water hits $4.59 after a $0.25 cap and $2 value rule.") == (
+        "Water hits four fifty-nine after a twenty-five cents cap and two dollars value rule."
+    )
+    assert ae.normalize_for_tts("Extra $1.05 fee.") == "Extra one oh five fee."
+    split_wb = ae._split_multiword_wb([{"word": "$2 value", "start": 1.0, "end": 1.6}])
+    assert len(split_wb) == 2 and split_wb[0]["word"] == "$2" and split_wb[1]["word"] == "value"
+
+
+def test_8dim_anti_slop_seo_and_originality_linter() -> None:
+    bad = {
+        "theme": "paper", "preset": "exhibit_b",
+        "series_tag": "EXHIBIT B // RECEIPT",
+        "cover_kicker": "EXHIBIT B // RECEIPT",
+        "computed_values": {"dos_pow": {"expr": "9 ** 9 ** 9", "expected": 0}},
+        "social_metadata": {
+            "search_keyword": "airline fees",
+            "send_persona": "",
+            "instagram_caption": "Let's break it down! Follow for more.",
+            "hashtags": ["#fyp", "#viral", "#finance"],
+        },
+        "scenes": [
+            {"type": "title", "headline": "Did you know this?", "narration": "Most people don't realize how this tapestry delves into macroeconomics."},
+            {"type": "split_evidence", "metric": "25.9%", "items": [{"label": "Rent Share", "value": "25.9%"}], "narration": "Here is the dark truth about institutional parameterization methodologies."},
+            {"type": "quote", "quote": "Another text card.", "narration": "Wait until the end to see the multifaceted landscape."},
+            {"type": "quote", "quote": "Text only.", "narration": "Thanks for watching."},
+        ],
+    }
+    ev = qa.evaluate_plan(bad)
+    assert len(ev["slop_hits"]) >= 4, f"Expected AI-slop hits, got {ev['slop_hits']}"
+    assert ev["fk_grade_level"] > 10.0
+    assert ev["breakdown"]["voice_clarity"] < 70
+    assert ev["breakdown"]["search_seo_and_dm_reflex"] < 70
+    assert ev["breakdown"]["loop"] < 80
+    assert any("mostly text" in w.lower() for w in ev["warnings"])
+    assert any("cover_kicker" in w.lower() for w in ev["warnings"]), f"Missing cover_kicker dupe lint: {ev['warnings']}"
+    assert any("split_evidence" in w.lower() and "duplicate" in w.lower() for w in ev["warnings"]), f"Missing split_evidence row-0 dupe lint: {ev['warnings']}"
+    assert any("safe range" in e.lower() for e in ev["math_errors"])
+
+    # Regression: log-ab must NOT declare HIGH_95 when the only significant z-score is a negative regression
+    with tempfile.TemporaryDirectory() as td:
+        ws = Path(td)
+        ab_reg = go.cmd_log_ab(ws, argparse.Namespace(
+            episode="ep_reg",
+            variant=["control:500:85:1.5:85", "v1:500:65:2.4:85"],
+            hook=[],
+        ))
+        assert not ab_reg["statistically_clear"] and ab_reg["confidence_tier"] == "INCONCLUSIVE", (
+            f"log-ab falsely promoted a variant with significant hold3s regression: {ab_reg}"
+        )
+
+
+def test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions() -> None:
+    ok, detail = wr.is_web_renderer_available()
+    assert ok, f"Chrome/Chromium web_stage renderer must be available: {detail}"
+    sample_metas = [{"start": 0.0, "end": 3.1}, {"start": 3.1, "end": 6.4}, {"start": 6.4, "end": 10.0}]
+    ranges = wr._chunk_ranges(300, 2, sample_metas)
+    assert len(ranges) == 2 and ranges[0][1] == ranges[1][0] in (93, 192)
+
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        prop_p = tp / "prop.png"
+        im = Image.new("RGB", (400, 300), "#F7F3EA")
+        ImageDraw.Draw(im).ellipse([100, 60, 300, 240], fill="#C62828")
+        im.save(prop_p)
+
+        all30 = [
+            {"type": "match_cut", "kicker": "OPENER", "frames": ["$5.75", "38¢", "15X"], "art_image": str(prop_p), "cutout": True, "narration": "Match cut."},
+            {"type": "title", "theme": "noir", "kicker": "HOOK", "headline": "Cutout *gouache* hook", "art_image": str(prop_p), "cutout": True, "xray": True, "callout_pin": {"x": 0.45, "y": 0.5, "label": "CORE"}, "stamp": "VERIFIED", "narration": "Hook."},
+            {"type": "stat", "kicker": "STAT", "value": 84, "suffix": "%", "delta": "+3.2X", "label": "3s Hold Rate", "breakdown": [{"label": "D1", "value": "3K"}, {"label": "D30", "value": "20K"}, {"label": "D60", "value": "100K"}], "narration": "Stat."},
+            {"type": "chart", "kicker": "CURVE", "title": "Retention Curve", "points": [{"x": "0s", "y": 100}, {"x": "15s", "y": 82}, {"x": "35s", "y": 76}], "y_suffix": "%", "callout": "82% HOLD", "narration": "Chart."},
+            {"type": "bars", "kicker": "RANK", "title": "Signal Weight", "bars": [{"label": "Sends", "value": 95, "display": "3.4%", "highlight": True}, {"label": "Likes", "value": 42, "display": "1.2%"}], "narration": "Bars."},
+            {"type": "dossier", "kicker": "LEDGER", "theme": "noir", "twist": True, "title": "Hidden Receipt", "items": [{"label": "Beans", "value": "$0.38"}, {"label": "Margin", "value": "$3.40", "redact": True, "highlight": True}], "total": {"label": "RETAIL", "value": "$5.75"}, "narration": "Dossier."},
+            {"type": "compare", "kicker": "SHIFT", "title": "Old vs New", "left_title": "Random clips", "left_points": ["Low save"], "right_title": "Series engine", "right_points": ["3% follow", "9x saves"], "narration": "Compare."},
+            {"type": "steps", "kicker": "SYSTEM", "title": "Three Filters", "steps": [{"num": "01", "title": "Frame 0", "desc": "Stop scroll"}, {"num": "02", "title": "Loop", "desc": "Seamless replay"}], "narration": "Steps."},
+            {"type": "quote", "kicker": "INSIGHT", "quote": "Hooks *amplify*, craft converts.", "author": "Exhibit B", "role": "2026 Audit", "narration": "Quote."},
+            {"type": "split_reveal", "kicker": "PROOF", "title": "Before vs After", "before_image": str(prop_p), "after_image": str(prop_p), "narration": "Split."},
+            {"type": "newspaper", "kicker": "PRESS", "title": "Archive Evidence", "clippings": [{"source": "FORBES", "date": "2012", "headline": "AT&T's & Apple's 70° Tilt", "highlight": "AT&T's & Apple's"}], "narration": "News."},
+            {"type": "scale", "kicker": "SCALE", "title": "Cost vs Price", "left_image": str(prop_p), "right_image": str(prop_p), "left_label": "BEANS", "left_value": "$0.38", "left_weight": 15, "right_label": "RETAIL", "right_value": "$5.75", "right_weight": 92, "verdict": "15x markup.", "narration": "Scale."},
+            {"type": "flow", "kicker": "FLOW", "title": "Touch Reflex", "nodes": [{"tag": "01", "title": "Tilt 70°", "value": "0.5s"}, {"tag": "02", "title": "Hand Touch", "value": "OWN", "highlight": True}], "narration": "Flow."},
+            {"type": "unit_grid", "kicker": "RATIO", "title": "Dollar Split", "highlighted": 7, "total": 100, "ratio_display": "7¢ / $1", "legend_hi": "FARMER", "legend_rest": "MARGIN", "narration": "Grid."},
+            {"type": "waterfall", "kicker": "BRIDGE", "title": "Latte Bridge", "steps": [{"label": "Retail", "value": 5.75, "kind": "total"}, {"label": "Beans", "value": 0.38, "kind": "sub"}, {"label": "Net", "value": 5.37, "kind": "result", "highlight": True}], "narration": "Waterfall."},
+            {"type": "document_zoom", "kicker": "FILING", "title": "Section 4.2", "clause": "Auto-renewal triggers 72 hours prior at rack rate.", "callout": "LOCK-IN",
+             "beats": [{"at_word": "pharmaceutical", "action": "stamp", "label": "NO LAW"}], "narration": "Doc."},
+            {"type": "map_route", "kicker": "ROUTE", "title": "4,200 Miles", "pins": [{"x": 0.22, "y": 0.65, "label": "ORIGIN", "sub": "$0.14"}, {"x": 0.80, "y": 0.32, "label": "NYC", "sub": "$5.75"}], "route_label": "15X", "narration": "Map."},
+            {"type": "desk_collage", "kicker": "DESK", "title": "Physical Desk", "polaroids": [{"image": str(prop_p), "caption": "Exhibit A"}, {"image": str(prop_p), "caption": "Exhibit B"}], "narration": "Desk."},
+            {"type": "statement_shock", "kicker": "BILL", "title": "Line Four Fee", "rows": [{"label": "Base Fare", "value": "$79.00"}, {"label": "Carrier Fee", "value": "$44.50", "highlight": True}], "callout": "+56% FEE", "narration": "Statement."},
+            {"type": "race_counter", "kicker": "GAP", "title": "Beans vs Cafe", "left_label": "BEANS", "left_value": 0.38, "right_label": "CAFE", "right_value": 5.75, "delta_badge": "15.1X MARKUP", "narration": "Race."},
+            {"type": "chat_thread", "kicker": "ALERT", "title": "Quiet Renewal", "channel": "BANK ALERT", "messages": [{"sender": "CARD", "text": "Your $94 charge just posted.", "highlight": True}, {"sender": "YOU", "side": "outgoing", "text": "Wait, I cancelled that."}], "narration": "Chat."},
+            {"type": "search_bar", "kicker": "RECORD", "title": "SEC Disclosure", "query": "gift card breakage revenue", "result_title": "Form 10-K Note 11", "snippet": "Unredeemed breakage reached $212 million.", "highlight": "$212 million", "callout": "$212M FREE PROFIT", "narration": "Search."},
+            {"type": "timeline_scrubber", "kicker": "TIMELINE", "title": "Fifty Years Later", "stops": [{"year": "1975", "title": "Paper Cup", "value": "$0.45"}, {"year": "2000", "title": "Cafe Era", "value": "$2.50"}, {"year": "2026", "title": "Specialty", "value": "$5.75"}], "narration": "Timeline."},
+            {"type": "exploded_view", "kicker": "ANATOMY", "title": "Inside Every Cup", "art_image": str(prop_p), "cutout": True, "xray": True, "pins": [{"x": 0.35, "y": 0.4, "label": "BEANS $0.14"}, {"x": 0.65, "y": 0.6, "label": "RENT $2.40"}], "verdict": "Rent beats beans 17 to 1.", "narration": "Exploded."},
+            {"type": "kinetic_type", "kicker": "VERDICT", "lines": ["38 CENTS.", "FIFTEEN TIMES.", "PURE RENT."], "subtext": "Every morning.", "narration": "Kinetic."},
+            {"type": "ranking_ladder", "kicker": "RANKING", "title": "Highest Markups", "pyramid": True, "tiers": [{"rank": "#1", "label": "Airport Water", "value": "1,900%", "highlight": True}, {"rank": "#2", "label": "Popcorn", "value": "1,275%"}, {"rank": "#3", "label": "Latte", "value": "1,413%"}], "narration": "Ladder."},
+            {"type": "word_act_out", "kicker": "ACT OUT", "word": "SPLIT", "effect": "split", "subtext": "Two halves of the bill.", "narration": "Split."},
+            {"type": "ticker_tape", "kicker": "TAPE", "title": "Retail Margin", "metric_label": "MARKUP", "metric_value": "15.1X", "narration": "Ticker."},
+            {"type": "redacted_memo", "kicker": "MEMO", "title": "Internal Review", "lines": [{"text": "Unit cost stayed $0.38.", "redact": True, "highlight": True}], "narration": "Memo."},
+            {"type": "split_evidence", "kicker": "PROOF", "title": "Object Proof", "art_image": str(prop_p), "metric": "15X", "items": [{"label": "Beans", "value": "$0.38"}, {"label": "Retail", "value": "$5.75", "highlight": True}], "narration": "Proof."},
+        ]
+        metas = [{"index": i, "start": i * 2.5, "end": (i + 1) * 2.5, "dur": 2.5,
+                  "words": ae.estimate_word_timings("unprecedented pharmaceutical electroencephalography", 2.0, i * 2.5)}
+                 for i in range(len(all30))]
+        plan = {"title": "All 30", "theme": "paper", "preset": "exhibit_b", "scenes": all30}
+        audio = {"total": len(all30) * 2.5, "scenes": metas, "events": ae.compute_scene_events(all30, metas), "chunks": ae.build_captions(metas)}
+        assets = wr._prepare_web_assets(plan, tp)
+
+        with wr.WebStageSession() as sess:
+            assert sess.fonts_ok, "Core fonts (Instrument Serif, IBM Plex Mono, Inter, Newsreader) failed to load in Chromium"
+            # Verify all 6 presets yield distinct publication palettes
+            preset_bgs = []
+            for preset in mv.PRESET_CHOICES:
+                plan["preset"] = preset
+                sess.init_stage(plan, audio, assets, mode="video", stage_x=64)
+                sess.render_frame_jpeg(0, 1.2, forced_scene=0, forced_lt=1.2)
+                preset_bgs.append(sess._page.evaluate("() => getComputedStyle(document.getElementById('root')).getPropertyValue('--bg').trim().toUpperCase()"))
+                audit = sess.audit_safe_zone()
+                assert audit["max_hud_spill_px"] == 0 and audit["max_stage_overflow_px"] == 0
+            assert len(set(preset_bgs)) >= 5, f"Presets are visually indistinguishable: {preset_bgs}"
+
+            # Verify paper -> noir isolated transition locks root+outgoing to paper pre-midpoint (ZERO 1-frame color-inversion flash!)
+            # and flips cleanly to noir post-midpoint
+            plan["preset"] = "exhibit_b"
+            sess.init_stage(plan, audio, assets, mode="video", stage_x=64)
+            sess.render_frame_jpeg(74, 2.46)  # Scene 0 (paper)
+            sess.render_frame_jpeg(76, 2.53)  # Scene 1 (noir) pre-midpoint (lt=0.03s): outgoing paper + root HUD stay paper!
+            out_bg_pre = sess._page.evaluate("() => document.getElementById('outgoingLayer').style.getPropertyValue('--bg').trim()")
+            root_bg_pre = sess._page.evaluate("() => getComputedStyle(document.getElementById('root')).getPropertyValue('--bg').trim()")
+            cap_pre = sess._page.evaluate("() => document.getElementById('captionLine').textContent.trim()")
+            assert out_bg_pre.upper() == "#F7F3EA" and root_bg_pre.upper() == "#F7F3EA" and cap_pre == "", (
+                f"1-frame pre-midpoint color-inversion or caption leak: out={out_bg_pre}, root={root_bg_pre}, cap={cap_pre!r}"
+            )
+            sess.render_frame_jpeg(79, 2.64)  # Scene 1 (noir) post-midpoint (lt=0.14s): flips cleanly to noir!
+            root_bg_post = sess._page.evaluate("() => getComputedStyle(document.getElementById('root')).getPropertyValue('--bg').trim()")
+            assert root_bg_post.upper() == "#141F33", f"Post-midpoint noir switch failed: root={root_bg_post}"
+
+            # Verify all 30 archetypes pass HUD spill == 0, stage overflow == 0, text collisions == 0, beat stamps == 0 missing, and WCAG contrast >= 4.5
+            for si in range(len(all30)):
+                sess.render_frame_jpeg(si * 30, si * 2.5 + 1.6, forced_scene=si, forced_lt=1.6)
+                audit = sess.audit_safe_zone()
+                assert audit["max_hud_spill_px"] == 0, f"HUD spill on archetype {si} ({all30[si]['type']}): {audit}"
+                assert audit["max_stage_overflow_px"] == 0, f"Stage overflow on archetype {si} ({all30[si]['type']}): {audit}"
+                assert audit["text_collisions"] == 0, f"Text collision on archetype {si} ({all30[si]['type']}): {audit}"
+                assert audit["contrast_ratio"] >= 4.5, f"Low contrast on archetype {si}: {audit}"
+                assert audit.get("missing_beat_stamps", 0) == 0, f"Dropped beat stamp on archetype {si} ({all30[si]['type']}): {audit}"
+                if all30[si]["type"] == "title":
+                    # Verify callout pin leader line terminates on badge border in rendered pixels (zero pill piercing)
+                    pin_ok = sess._page.evaluate("""() => {
+                      const wrap = document.querySelector('#stageContent .callout-wrap');
+                      if (!wrap) return false;
+                      const pill = wrap.querySelector('.callout-pill');
+                      const line = wrap.querySelector('svg line');
+                      if (!pill || !line) return false;
+                      const wr = wrap.getBoundingClientRect();
+                      const pr = pill.getBoundingClientRect();
+                      const svg = wrap.querySelector('svg');
+                      const vb = svg.viewBox.baseVal;
+                      const x2Px = wr.left + (parseFloat(line.getAttribute('x2')) / vb.width) * wr.width;
+                      return x2Px <= pr.left + 3.0 || x2Px >= pr.right - 3.0;
+                    }""")
+                    assert pin_ok, "Callout pin leader pierced inside badge pill!"
+                if all30[si]["type"] == "document_zoom":
+                    stamp_txt = sess._page.evaluate("() => document.querySelector('#stageContent .rubber-stamp')?.textContent?.trim() || ''")
+                    assert stamp_txt == "NO LAW", f"Centralized beat stamp missing on document_zoom: {stamp_txt!r}"
+                if all30[si]["type"] == "newspaper":
+                    hl_txt = sess._page.evaluate("() => document.querySelector('#stageContent .clip-card span[style*=\"gradient\"]')?.textContent || ''")
+                    assert hl_txt == "AT&T's & Apple's", f"Newspaper ampersand highlight broken: {hl_txt!r}"
+
+            # Verify Carousel Cover, Closer, and Story Card special renderers
+            for mode_name, kind in (("carousel", "carousel_cover"), ("carousel", "carousel_closer"), ("story", "story_card")):
+                sess.init_stage(plan, audio, assets, mode=mode_name, stage_x=128, hide_caps=True, hide_rail=True)
+                raw_png = sess.render_special_png(kind, {"totalSlides": 6})
+                assert len(raw_png) > 10_000
+
+
+def test_full_mp4_18_gate_qa_both_web_and_pil() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        vo_p = tp / "human.wav"
+        dur_s = 4.0
+        t = np.arange(int(dur_s * ae.SR), dtype=np.float32) / ae.SR
+        env = np.where((t > 0.20) & (t < 1.65), 0.35, np.where((t > 2.20) & (t < 3.80), 0.35, 0.0))
+        sig = (np.sin(2 * np.pi * 165 * t) * 0.6 + np.sin(2 * np.pi * 330 * t) * 0.3) * env
+        with wave.open(str(vo_p), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(ae.SR)
+            wf.writeframes((np.clip(sig, -1, 1) * 32767).astype(np.int16).tobytes())
+
+        # Custom music WAV test fixture
+        mus_p = tp / "custom_bed.wav"
+        mus_sig = (np.sin(2 * np.pi * 110 * t) * 0.18 + np.sin(2 * np.pi * 220 * t) * 0.10)
+        with wave.open(str(mus_p), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(ae.SR)
+            wf.writeframes((np.clip(mus_sig, -1, 1) * 32767).astype(np.int16).tobytes())
+
+        plan = {
+            "title": "Integration v9", "theme": "paper", "preset": "forensic_mint", "music_mood": "thriller_pulse", "loop": True,
+            "computed_values": {"delta": {"expr": "round(5.75 - 0.38, 2)", "expected": 5.37}},
+            "social_metadata": {
+                "search_keyword": "hidden",
+                "send_persona": "Partner who checks bank alerts every Friday morning.",
+                "instagram_caption": "Verified hidden line item receipt.",
+                "pinned_comment": "Next topic?",
+                "hashtags": ["#test"],
+            },
+            "scenes": [
+                {"type": "chat_thread", "kicker": "ALERT", "title": "Hidden Line Four", "channel": "BANK ALERT",
+                 "messages": [{"sender": "CARD", "text": "$44.50 carrier fee posted.", "highlight": True}],
+                 "narration": "First short hidden line."},
+                {"type": "ranking_ladder", "theme": "noir", "twist": True, "kicker": "GAP", "title": "Beans vs Cafe",
+                 "tiers": [{"rank": "#1", "label": "Cafe", "value": "$5.75", "highlight": True}, {"rank": "#2", "label": "Beans", "value": "$0.38"}],
+                 "narration": "Second twist line why."},
+            ],
+        }
+        for backend in ("web", "pil"):
+            out_dir = tp / f"out_{backend}"
+            out_dir.mkdir()
+            mp4 = mv.render_and_verify(
+                plan, out_dir, voice_wav=vo_p,
+                music_wav=mus_p if backend == "web" else None,
+                make_carousel=True, renderer=backend, workers=1,
+            )
+            report = json.loads((out_dir / "qa_report.json").read_text(encoding="utf-8"))
+            assert mp4.exists() and report["passed"], f"18-gate QA failed ({backend}): {report}"
+            assert len(report["gates"]) == 18 and all(report["gates"].values())
+            assert report["metrics"]["renderer"] == backend
+            assert (out_dir / "cover.png").exists() and (out_dir / "cover_4x5.png").exists()
+            assert (out_dir / "story_card.png").exists()
+            assert (out_dir / "transition_sheet.png").exists() and (out_dir / "energy_profile.json").exists()
+            assert (out_dir / "carousel" / "slide_01.png").exists() and (out_dir / "post_pack.md").exists()
+            pkt = gc_mod.build_critic_packet(out_dir)
+            assert not any(f["severity"] == "BLOCKER" for f in pkt["automated_findings"]), f"Gauntlet blockers ({backend}): {pkt}"
+
+
+def main() -> int:
+    tests = [
+        test_bundled_fonts_real_truetype,
+        test_cutout_cie_lab_and_native_alpha_passthrough,
+        test_3bus_audio_6_arrangements_phrase_sync_and_telemetry,
+        test_8dim_anti_slop_seo_and_originality_linter,
+        test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions,
+        test_full_mp4_18_gate_qa_both_web_and_pil,
+    ]
+    prev_hist = os.environ.get("VIDEO_AGENT_HISTORY_FILE")
+    with tempfile.TemporaryDirectory() as td:
+        os.environ["VIDEO_AGENT_HISTORY_FILE"] = str(Path(td) / "test-history.jsonl")
+        try:
+            for fn in tests:
+                fn()
+                print(f"[PASS] {fn.__name__}")
+            mv.self_test()
+            go.self_test()
+        finally:
+            if prev_hist is None:
+                os.environ.pop("VIDEO_AGENT_HISTORY_FILE", None)
+            else:
+                os.environ["VIDEO_AGENT_HISTORY_FILE"] = prev_hist
+    print(f"\n[ALL {len(tests) + 2} TEST SUITES PASSED — 100% GREEN (v10.0)]")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

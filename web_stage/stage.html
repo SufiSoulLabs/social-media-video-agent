@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+  <title>Exhibit B Apex Stage v8.0</title>
+  <link rel="stylesheet" href="stage.css" />
+</head>
+<body>
+  <div id="root" class="preset-exhibit_b theme-paper">
+    <!-- Inline SVG Filters for Authentic Rubber Stamp & Print Ink Distress -->
+    <svg id="svgDefs" width="0" height="0" style="position:absolute;pointer-events:none;">
+      <defs>
+        <filter id="stampDistress" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" seed="9" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+    </svg>
+
+    <!-- Layer 0: Archival Background + Architectural Grid + Tabletop Floor + Paper Boil + Keylight -->
+    <div id="bgLayer">
+      <div id="bgGrid"></div>
+      <div id="bgFloor"></div>
+      <div id="bgPhoto"></div>
+      <div id="bgKeylight"></div>
+      <div id="bgVignette"></div>
+      <div id="bgGrain"></div>
+      <canvas id="motesCanvas" width="1080" height="1920"></canvas>
+    </div>
+
+    <!-- Layer 1: Clip-Safe 2.5D Stage Viewport (Theme-Isolated Outgoing + Active Incoming) -->
+    <div id="stageContainer">
+      <div id="outgoingLayer" class="stage-layer">
+        <div id="outgoingBg"></div>
+        <div id="outgoingBgPhoto"></div>
+        <div id="outgoingCameraRig" class="camera-rig">
+          <div id="outgoingContent" class="stage-content"></div>
+        </div>
+      </div>
+      <div id="stageViewport" class="stage-layer">
+        <div id="cameraRig" class="camera-rig">
+          <div id="stageContent" class="stage-content"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 2: Transition Overlay (Crimson/Gold Slash Blade, Brass Curtain, or Iris) -->
+    <div id="transitionOverlay"></div>
+
+    <!-- Layer 3: Pinned Swiss Architectural HUD (Rock-Solid Across Same-Polarity Cuts) -->
+    <div id="hudLayer">
+      <div id="progressRail"></div>
+      <div id="masthead">
+        <span id="seriesTag">EXHIBIT B // DOSSIER</span>
+        <span id="brandHandle">@EXHIBITB</span>
+      </div>
+      <div id="mastheadRule"></div>
+    </div>
+
+    <!-- Layer 4: Kinetic Box-Free Editorial Captions (Strictly x in [84, 868], 0px UI spill) -->
+    <div id="captionLayer">
+      <div id="captionLine"></div>
+    </div>
+
+    <!-- Layer 5: 4:5 Companion Carousel Footer (Hidden in 9:16 video mode) -->
+    <div id="carouselFooter">
+      <div id="carouselRule"></div>
+      <div id="carouselMeta">
+        <span id="carouselCounter">01 / 06</span>
+        <span id="carouselCue">SWIPE &nbsp;→</span>
+      </div>
+    </div>
+
+    <!-- Layer 6: 9:16 IG Story Launch Banner (Hidden except in mode-story) -->
+    <div id="storyOverlay">
+      <div class="story-cta-pill" id="storyPill">NEW DOSSIER JUST DROPPED &nbsp;↑</div>
+      <div class="story-sticker-hint" id="storyHint">TAP TO WATCH FULL 40S BREAKDOWN</div>
+    </div>
+
+    <!-- Layer 7: Optional Signature Stamp End-Card (ending: "stamp_card") -->
+    <div id="stampEndCard"></div>
+  </div>
+
+  <script src="stage_core.js"></script>
+  <script src="stage_scenes.js"></script>
+</body>
+</html>
