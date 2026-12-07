@@ -288,13 +288,14 @@
       lineEl.innerHTML = '';
       return;
     }
-    const style = String(STATE.plan.caption_style || 'clean_editorial').toLowerCase();
+    const style = String(STATE.plan.caption_style || 'newsreader_box').toLowerCase();
     lineEl.className = `style-${style}`;
     const ws = ch.words || [];
     const actI = ws.findIndex(w => t >= w.start - 0.01 && t <= w.end + 0.025);
     lineEl.innerHTML = ws.map((w, wi) => {
       const cls = wi === actI ? 'active' : ((actI === -1 || wi < actI) ? 'spoken' : '');
-      return `<span class="cap-word ${cls}">${esc(w.word)}</span>`;
+      const numCls = /\d/.test(String(w.word || '')) ? ' num' : '';
+      return `<span class="cap-word${numCls} ${cls}">${esc(w.word)}</span>`;
     }).join('');
 
     const cacheKey = `${style}:${ch.text || ws.map(w => w.word).join(' ')}`;
@@ -616,12 +617,42 @@
       grainEl.dataset.baked = '1';
     }
 
+    const toothEl = document.getElementById('printTooth');
+    if (toothEl && !toothEl.dataset.baked) {
+      const tc = document.createElement('canvas');
+      tc.width = 180; tc.height = 180;
+      const tx = tc.getContext('2d');
+      const timg = tx.createImageData(180, 180);
+      const td = timg.data;
+      const hashT = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      for (let i = 0; i < td.length; i += 4) {
+        const n = 228 + Math.floor((hashT(i * 0.17 + 9) - 0.5) * 44);
+        td[i] = clamp(n, 0, 255);
+        td[i + 1] = clamp(n - 2, 0, 255);
+        td[i + 2] = clamp(n - 6, 0, 255);
+        td[i + 3] = 255;
+      }
+      tx.putImageData(timg, 0, 0);
+      toothEl.style.backgroundImage = `url(${tc.toDataURL('image/png')})`;
+      toothEl.style.backgroundRepeat = 'repeat';
+      toothEl.dataset.baked = '1';
+    }
+
     document.getElementById('seriesTag').textContent = String(payload.plan.series_tag || payload.plan.series || 'EXHIBIT B // DOSSIER').toUpperCase();
     document.getElementById('brandHandle').textContent = String(payload.plan.brand_handle || '@EXHIBITB').toUpperCase();
 
     const rail = document.getElementById('progressRail');
     const metas = payload.audio.scenes || [];
-    rail.innerHTML = metas.map((_, i) => `<div class="rail-seg"><div class="rail-fill" id="railFill_${i}"></div></div>`).join('');
+    const rawActs = Array.isArray(payload.plan.acts) && payload.plan.acts.length ? payload.plan.acts.slice(0, 4) : null;
+    if (rawActs) {
+      rail.innerHTML = rawActs.map((act, i) => {
+        const lbl = typeof act === 'string' ? act : (act.label || `0${i + 1}`);
+        const twistCls = (typeof act === 'object' && act && act.twist) ? ' twist' : '';
+        return `<div class="rail-seg-wrap${twistCls}" id="railWrap_${i}"><div class="rail-lbl">${esc(lbl)}</div><div class="rail-seg"><div class="rail-fill" id="railFill_${i}"></div></div></div>`;
+      }).join('');
+    } else {
+      rail.innerHTML = metas.map((_, i) => `<div class="rail-seg"><div class="rail-fill" id="railFill_${i}"></div></div>`).join('');
+    }
     rail.style.display = payload.hideRail ? 'none' : 'flex';
     document.getElementById('masthead').style.display = payload.hideMasthead ? 'none' : 'flex';
     document.getElementById('mastheadRule').style.display = payload.hideMasthead ? 'none' : 'block';
@@ -723,13 +754,47 @@
 
     const boilStep = Math.floor(frameIdx / 3) % 3;
     document.getElementById('bgGrain').style.transform = `translate3d(${boilStep * 5}px, ${boilStep * 3}px, 0)`;
+    const toothEl = document.getElementById('printTooth');
+    if (toothEl) {
+      const boil12 = Math.floor(frameIdx / 2.5);
+      toothEl.style.transform = `translate3d(${(boil12 * 29) % 180}px, ${(boil12 * 47) % 180}px, 0)`;
+    }
+    const sunEl = document.getElementById('bgSunShaft');
+    if (sunEl) {
+      const sunShift = Math.sin(frameIdx * 0.015) * 42;
+      sunEl.style.transform = `translate3d(${sunShift.toFixed(1)}px, 0, 0)`;
+    }
 
     if (!STATE.hideRail) {
-      for (let i = 0; i < metas.length; i++) {
-        const el = document.getElementById(`railFill_${i}`);
-        if (!el) continue;
-        const frac = i < idx ? 1 : (i === idx ? clamp(lt / Math.max(meta.dur, 0.1), 0, 1) : 0);
-        el.style.width = `${(frac * 100).toFixed(2)}%`;
+      const rawActs = Array.isArray(plan.acts) && plan.acts.length ? plan.acts.slice(0, 4) : null;
+      if (rawActs) {
+        const nActs = rawActs.length;
+        const totalDur = Math.max(0.1, Number(STATE.audio.total || 0.1));
+        const globalFrac = clamp(t / totalDur, 0, 1);
+        const curAct = Math.min(nActs - 1, Math.floor((idx / Math.max(1, metas.length)) * nActs));
+        for (let i = 0; i < nActs; i++) {
+          const el = document.getElementById(`railFill_${i}`);
+          const wrap = document.getElementById(`railWrap_${i}`);
+          const segStart = i / nActs;
+          const segEnd = (i + 1) / nActs;
+          const frac = clamp((globalFrac - segStart) / (segEnd - segStart), 0, 1);
+          if (el) el.style.width = `${(frac * 100).toFixed(2)}%`;
+          if (wrap) {
+            wrap.classList.toggle('cur', i === curAct);
+            wrap.classList.toggle('done', i < curAct);
+          }
+        }
+        const bh = document.getElementById('brandHandle');
+        if (bh && !plan.keep_handle_with_acts) {
+          bh.textContent = `FOLIO 0${curAct + 1} / 0${nActs}`;
+        }
+      } else {
+        for (let i = 0; i < metas.length; i++) {
+          const el = document.getElementById(`railFill_${i}`);
+          if (!el) continue;
+          const frac = i < idx ? 1 : (i === idx ? clamp(lt / Math.max(meta.dur, 0.1), 0, 1) : 0);
+          el.style.width = `${(frac * 100).toFixed(2)}%`;
+        }
       }
     }
 
@@ -784,9 +849,15 @@
     }
 
     const bgGrid = document.getElementById('bgGrid');
-    const driftX = (panX * 0.45 - (lt * 9.5)) % 72;
-    const driftY = (panY * 0.45 - (lt * 5.2)) % 72;
+    const gridPeriod = effDarkHud ? 64 : 48;
+    const driftX = (panX * 0.45 - (lt * 8.0)) % gridPeriod;
+    const driftY = (panY * 0.45 - (lt * 4.4)) % gridPeriod;
     bgGrid.style.transform = `translate3d(${driftX.toFixed(1)}px, ${driftY.toFixed(1)}px, 0)`;
+
+    const pmEl = document.getElementById('printMarks');
+    if (pmEl) {
+      pmEl.style.transform = `translate3d(${(panX * 0.35).toFixed(2)}px, ${(panY * 0.35).toFixed(2)}px, 0)`;
+    }
 
     let shakeY = 0;
     if (STATE.mode === 'video' && sc.twist && lt >= 0.14 && lt <= 0.28) {

@@ -18,9 +18,10 @@
       </defs>
     </svg>
 
-    <!-- Layer 0: Archival Background + Architectural Grid + Tabletop Floor + Paper Boil + Keylight -->
+    <!-- Layer 0: Archival Sunlit Drafting Paper + Grid + Sun Shaft + Tabletop Horizon + Keylight -->
     <div id="bgLayer">
       <div id="bgGrid"></div>
+      <div id="bgSunShaft"></div>
       <div id="bgFloor"></div>
       <div id="bgPhoto"></div>
       <div id="bgKeylight"></div>
@@ -48,20 +49,45 @@
     <!-- Layer 2: Transition Overlay (Crimson/Gold Slash Blade, Brass Curtain, or Iris) -->
     <div id="transitionOverlay"></div>
 
-    <!-- Layer 3: Pinned Swiss Architectural HUD (Rock-Solid Across Same-Polarity Cuts) -->
+    <!-- Layer 3: Monocle Hairline-Ruled Folio Masthead + Razor-Thin Story-Arc Rail -->
     <div id="hudLayer">
-      <div id="progressRail"></div>
       <div id="masthead">
         <span id="seriesTag">EXHIBIT B // DOSSIER</span>
         <span id="brandHandle">@EXHIBITB</span>
       </div>
       <div id="mastheadRule"></div>
+      <div id="progressRail"></div>
     </div>
 
-    <!-- Layer 4: Kinetic Box-Free Editorial Captions (Strictly x in [84, 868], 0px UI spill) -->
+    <!-- Layer 4: Kinetic Frameless Editorial Captions (Strictly x in [84, 868], 0px UI spill) -->
     <div id="captionLayer">
       <div id="captionLine"></div>
     </div>
+
+    <!-- Print-Craft Pass: 180x180 Warm Paper-Tooth Multiply + Archival Margin Rules & + Registration Marks -->
+    <div id="printTooth"></div>
+    <svg id="printMarks" viewBox="0 0 1080 1920" width="1080" height="1920" aria-hidden="true">
+      <!-- Archival print-margin folio rules -->
+      <line class="pm-rule" x1="64" y1="128" x2="888" y2="128" />
+      <line class="pm-rule" x1="64" y1="1765" x2="888" y2="1765" />
+      <!-- Side drafting ruler ticks -->
+      <g class="pm-ticks">
+        <line x1="22" y1="180" x2="38" y2="180" /><line x1="1042" y1="180" x2="1058" y2="180" />
+        <line x1="22" y1="420" x2="38" y2="420" /><line x1="1042" y1="420" x2="1058" y2="420" />
+        <line x1="22" y1="660" x2="38" y2="660" /><line x1="1042" y1="660" x2="1058" y2="660" />
+        <line x1="22" y1="900" x2="38" y2="900" /><line x1="1042" y1="900" x2="1058" y2="900" />
+        <line x1="22" y1="1140" x2="38" y2="1140" /><line x1="1042" y1="1140" x2="1058" y2="1140" />
+        <line x1="22" y1="1380" x2="38" y2="1380" /><line x1="1042" y1="1380" x2="1058" y2="1380" />
+        <line x1="22" y1="1620" x2="38" y2="1620" /><line x1="1042" y1="1620" x2="1058" y2="1620" />
+      </g>
+      <!-- 4 Corner + Registration Crosshairs (ep002 Champion signature) -->
+      <g class="pm-cross">
+        <line x1="36" y1="248" x2="56" y2="248" /><line x1="46" y1="238" x2="46" y2="258" />
+        <line x1="906" y1="248" x2="926" y2="248" /><line x1="916" y1="238" x2="916" y2="258" />
+        <line x1="36" y1="1404" x2="56" y2="1404" /><line x1="46" y1="1394" x2="46" y2="1414" />
+        <line x1="906" y1="1404" x2="926" y2="1404" /><line x1="916" y1="1394" x2="916" y2="1414" />
+      </g>
+    </svg>
 
     <!-- Layer 5: 4:5 Companion Carousel Footer (Hidden in 9:16 video mode) -->
     <div id="carouselFooter">
