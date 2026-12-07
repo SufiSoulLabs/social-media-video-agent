@@ -111,14 +111,18 @@ def _prepare_web_assets(plan: dict, tmp_dir: Path, plan_dir: Path | None = None)
         cut_p = _resolve_asset_path(sc.get("cutout_image"), plan_dir)
         art_p = _resolve_asset_path(sc.get("art_image"), plan_dir)
         st_l = str(sc.get("type", "")).lower()
-        wants_xray = bool(sc.get("xray") or any(str(b.get("action", "")).lower() == "xray" for b in (sc.get("beats") or [])))
+        wants_xray = bool(
+            sc.get("xray")
+            or st_l in ("xray_reveal", "anatomy_split")
+            or any(str(b.get("action", "")).lower() == "xray" for b in (sc.get("beats") or []))
+        )
         if cut_p is not None:
             cut, _ = load_cutout_plate(cut_p, 760, 460)
             uri_map[f"cutout:{i}"] = save_uri(cut, f"cut_{i}.png")
             if wants_xray:
                 uri_map[f"xray:{i}"] = save_uri(make_xray_twin(cut), f"xray_{i}.png")
         elif art_p is not None:
-            if sc.get("cutout") or st_l in ("exploded_view", "layered_anatomy", "split_evidence", "object_proof"):
+            if sc.get("cutout") or st_l in ("exploded_view", "layered_anatomy", "split_evidence", "object_proof", "xray_reveal", "anatomy_split"):
                 cut, _ = load_cutout_plate(art_p, 760, 460)
                 uri_map[f"cutout:{i}"] = save_uri(cut, f"cut_{i}.png")
                 if wants_xray:
@@ -264,6 +268,7 @@ class WebStageSession:
             "scenes": audio["scenes"],
             "events": audio.get("events", []),
             "chunks": audio.get("chunks", []),
+            "vo_env": audio.get("vo_env", []),
         }
         self._page.evaluate(
             "(payload) => window.__init(payload)",
@@ -340,6 +345,7 @@ def _render_chunk_worker(args: tuple) -> dict:
     frame0_contrast = 10.0
     min_scene_contrast = 21.0
     min_stage_fill = 1.0
+    min_hero_height_px = 9999
     max_hud_spill = 0
     max_stage_overflow = 0
     max_text_collisions = 0
@@ -408,6 +414,7 @@ def _render_chunk_worker(args: tuple) -> dict:
                         tiktok_rail_spill = max(tiktok_rail_spill, int(audit.get("tiktok_rail_spill_px", 0)))
                         min_scene_contrast = min(min_scene_contrast, float(audit.get("min_contrast_ratio", 10.0)))
                         min_stage_fill = min(min_stage_fill, float(audit.get("stage_fill_ratio", 0.65)))
+                        min_hero_height_px = min(min_hero_height_px, int(audit.get("hero_height_px", 320)))
                         if audit.get("violations"):
                             dom_violations.extend(audit["violations"])
                         if f == 0:
@@ -435,7 +442,8 @@ def _render_chunk_worker(args: tuple) -> dict:
         "qa_stds": qa_stds, "cut_stds": cut_stds,
         "right_stds": right_stds, "bottom_stds": bottom_stds, "frame0_edge": frame0_edge,
         "frame0_contrast": frame0_contrast, "min_scene_contrast": min_scene_contrast,
-        "min_stage_fill": min_stage_fill, "max_hud_spill": max_hud_spill,
+        "min_stage_fill": min_stage_fill, "min_hero_height_px": min_hero_height_px if min_hero_height_px < 9999 else 320,
+        "max_hud_spill": max_hud_spill,
         "max_stage_overflow": max_stage_overflow, "max_text_collisions": max_text_collisions,
         "missing_beat_stamps": missing_beat_stamps, "tiktok_rail_spill": tiktok_rail_spill,
         "dom_violations": dom_violations,
@@ -484,7 +492,7 @@ def render_web_episode(
     make_carousel: bool = True, clean_video: bool = False, workers: int | None = None,
     body_out_mp4: Path | None = None, plan_dir: Path | None = None, safe_zone: str = "ig",
 ) -> dict:
-    """Render full 1080x1920 30fps MP4 (w/ 33^3 LUT), covers, Story card, carousel & DOM telemetry."""
+    """Render full 1080x1920 30fps MP4 (w/ 33^3 LUT), covers, Story card, Slide-2 Resurface carousel & DOM telemetry."""
     t_start = time.monotonic()
     out_mp4 = out_dir / "final_video.mp4"
     cover_path = out_dir / "cover.png"
@@ -496,6 +504,7 @@ def render_web_episode(
     slim_audio = {
         "total": audio["total"], "scenes": audio["scenes"],
         "events": audio.get("events", []), "chunks": audio.get("chunks", []),
+        "vo_env": audio.get("vo_env", []),
     }
 
     sample_indices: dict[int, float] = {0: 0.0}
@@ -600,6 +609,7 @@ def render_web_episode(
                 "frame0_contrast": next((r["frame0_contrast"] for r in results if r["chunk_idx"] == 0), 10.0),
                 "min_scene_contrast": min((r["min_scene_contrast"] for r in results), default=10.0),
                 "min_stage_fill": min((r["min_stage_fill"] for r in results), default=0.65),
+                "min_hero_height_px": min((int(r.get("min_hero_height_px", 320)) for r in results), default=320),
                 "max_hud_spill": max((r["max_hud_spill"] for r in results), default=0),
                 "max_stage_overflow": max((r["max_stage_overflow"] for r in results), default=0),
                 "max_text_collisions": max((r["max_text_collisions"] for r in results), default=0),
@@ -642,8 +652,9 @@ def render_web_episode(
             if make_carousel:
                 cdir = out_dir / "carousel"
                 cdir.mkdir(parents=True, exist_ok=True)
-                ev_indices = list(range(1, min(len(plan.get("scenes", [])), 7)))
-                total_slides = 1 + len(ev_indices) + 1
+                ev_indices = list(range(1, min(len(plan.get("scenes", [])), 6)))
+                # Slide 1 (Cover) + Slide 2 (2026 IG Resurface Hook) + Evidence Slides + Final Closer
+                total_slides = 2 + len(ev_indices) + 1
 
                 sess.init_stage(plan, slim_audio, assets, mode="carousel", stage_x=128, hide_caps=True, hide_rail=True,
                                 carousel_total=total_slides, carousel_slide_num=1)
@@ -652,7 +663,13 @@ def render_web_episode(
                 Image.open(io.BytesIO(s1_png)).convert("RGB").crop((0, 104, 1080, 1454)).save(p1)
                 carousel_paths.append(p1)
 
-                for out_pos, si in enumerate(ev_indices, start=2):
+                sess._page.evaluate("(n) => window.__setCarouselSlide(n)", 2)
+                s2_png = sess.render_special_png("carousel_resurface", {"totalSlides": total_slides})
+                p2 = cdir / "slide_02.png"
+                Image.open(io.BytesIO(s2_png)).convert("RGB").crop((0, 104, 1080, 1454)).save(p2)
+                carousel_paths.append(p2)
+
+                for out_pos, si in enumerate(ev_indices, start=3):
                     m = metas[si]
                     lt_done = max(2.0, m["dur"] * 0.90)
                     sess._page.evaluate("(n) => window.__setCarouselSlide(n)", out_pos)
@@ -694,9 +711,97 @@ def render_web_episode(
             "frame0_contrast_ratio": main_res["frame0_contrast"],
             "min_scene_contrast_ratio": round(main_res["min_scene_contrast"], 2),
             "min_stage_fill_ratio": round(main_res["min_stage_fill"], 2),
+            "min_hero_height_px": main_res["min_hero_height_px"],
             "fonts_loaded": main_res["fonts_ok"],
             "frame0_edge_density": main_res["frame0_edge"],
             "violations": main_res["dom_violations"],
+        },
+    }
+
+
+def render_stills_preflight(
+    plan: dict, audio: dict | None, out_dir: Path,
+    plan_dir: Path | None = None, safe_zone: str = "ig",
+) -> dict:
+    """Instant ~3-5s visual pre-flight: renders Frame 0, every scene midpoint, cover_4x5.png, qa_sheet.png & DOM audit."""
+    t_start = time.monotonic()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    scenes = plan.get("scenes") or []
+    if audio and audio.get("scenes"):
+        metas = audio["scenes"]
+        slim_audio = {
+            "total": audio["total"], "scenes": metas,
+            "events": audio.get("events", []), "chunks": audio.get("chunks", []),
+            "vo_env": audio.get("vo_env", []),
+        }
+    else:
+        # Zero-TTS instant layout pre-flight using estimated durations
+        metas = []
+        cursor = 0.0
+        for idx, sc in enumerate(scenes):
+            words = len(str(sc.get("narration", "")).split())
+            dur = round(max(2.2, words / 2.32 + float(sc.get("pause_after_s", 0.22))), 2)
+            metas.append({"index": idx, "start": round(cursor, 2), "end": round(cursor + dur, 2), "dur": dur, "words": []})
+            cursor += dur
+        slim_audio = {"total": max(1.0, round(cursor, 2)), "scenes": metas, "events": [], "chunks": [], "vo_env": []}
+
+    qa_thumbs: list[tuple[float, Image.Image]] = []
+    max_hud = max_ov = max_col = tiktok_spill = 0
+    min_contrast = 21.0
+    min_fill = 1.0
+    min_hero_px = 9999
+    violations: list[str] = []
+    fonts_ok = True
+
+    with tempfile.TemporaryDirectory() as td:
+        assets = _prepare_web_assets(plan, Path(td), plan_dir=plan_dir)
+        with WebStageSession() as sess:
+            fonts_ok = sess.fonts_ok
+            sess.init_stage(plan, slim_audio, assets, mode="video", stage_x=64, hide_caps=False, hide_rail=False, safe_zone=safe_zone)
+
+            sample_pts: list[tuple[int, float, int, float]] = [(0, 0.0, 0, 0.0)]
+            for idx, m in enumerate(metas):
+                lt = round(max(0.5, m["dur"] * 0.56), 2)
+                t_abs = round(m["start"] + lt, 2)
+                sample_pts.append((int(round(t_abs * FPS)), t_abs, idx, lt))
+
+            for f_idx, t_abs, s_idx, lt in sample_pts:
+                jpg = sess.render_frame_jpeg(f_idx, t_abs, quality=90, forced_scene=s_idx, forced_lt=lt)
+                im = Image.open(io.BytesIO(jpg)).convert("RGB")
+                qa_thumbs.append((t_abs, im.resize((360, 640), Image.Resampling.LANCZOS)))
+                audit = sess.audit_safe_zone()
+                max_hud = max(max_hud, int(audit.get("max_hud_spill_px", 0)))
+                max_ov = max(max_ov, int(audit.get("max_stage_overflow_px", 0)))
+                max_col = max(max_col, int(audit.get("text_collisions", 0)))
+                tiktok_spill = max(tiktok_spill, int(audit.get("tiktok_rail_spill_px", 0)))
+                min_contrast = min(min_contrast, float(audit.get("min_contrast_ratio", 10.0)))
+                min_fill = min(min_fill, float(audit.get("stage_fill_ratio", 0.65)))
+                min_hero_px = min(min_hero_px, int(audit.get("hero_height_px", 320)))
+                violations.extend(audit.get("violations") or [])
+
+            cover_t = min(1.0, metas[0]["dur"] * 0.45) if metas else 0.5
+            sess.init_stage(plan, slim_audio, assets, mode="cover", stage_x=128, hide_caps=True, hide_rail=True)
+            cov_png = sess.render_frame_png(0, cover_t, forced_scene=0, forced_lt=cover_t)
+            Image.open(io.BytesIO(cov_png)).convert("RGB").crop((0, 104, 1080, 1454)).save(out_dir / "cover_4x5.png")
+
+    elapsed = round(max(0.01, time.monotonic() - t_start), 2)
+    return {
+        "mode": "stills_preflight",
+        "elapsed_s": elapsed,
+        "frames_sampled": len(qa_thumbs),
+        "qa_thumbs": qa_thumbs,
+        "cover_4x5": str(out_dir / "cover_4x5.png"),
+        "dom_audit": {
+            "max_hud_spill_px": max_hud,
+            "max_stage_overflow_px": max_ov,
+            "max_text_collisions": max_col,
+            "tiktok_rail_spill_px": tiktok_spill,
+            "safe_zone": safe_zone,
+            "min_scene_contrast_ratio": round(min_contrast, 2),
+            "min_stage_fill_ratio": round(min_fill, 2),
+            "min_hero_height_px": min_hero_px if min_hero_px < 9999 else 320,
+            "fonts_loaded": fonts_ok,
+            "violations": sorted(set(violations))[:12],
         },
     }
 
@@ -713,6 +818,7 @@ def render_hook_variant_web(
     slim_audio = {
         "total": v_audio["total"], "scenes": v_audio["scenes"],
         "events": v_audio.get("events", []), "chunks": v_audio.get("chunks", []),
+        "vo_env": v_audio.get("vo_env", []),
     }
     sample_indices = {0: 0.0, min(head_end - 1, max(1, int(metas[0]["dur"] * 0.54 * FPS))): round(metas[0]["dur"] * 0.54, 2)}
     cut_check_frames = {0}
@@ -762,6 +868,7 @@ def render_hook_variant_web(
             "safe_zone": safe_zone,
             "frame0_contrast_ratio": h_res["frame0_contrast"],
             "min_scene_contrast_ratio": min(h_res["min_scene_contrast"], float(base_da.get("min_scene_contrast_ratio", 10.0))),
+            "min_hero_height_px": min(int(h_res.get("min_hero_height_px", 320)), int(base_da.get("min_hero_height_px", 320))),
             "fonts_loaded": bool(h_res["fonts_ok"] and base_da.get("fonts_loaded", True)),
             "frame0_edge_density": h_res["frame0_edge"],
             "violations": sorted(set(h_res["dom_violations"] + list(base_da.get("violations") or [])))[:10],

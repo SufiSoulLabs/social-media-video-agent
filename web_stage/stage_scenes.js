@@ -1,10 +1,10 @@
-/* Exhibit B Apex Studio v11.0 — All 31 Broadcast Archetype Renderers + Track-Matte Choreography */
+/* Exhibit B Apex Studio v12.0 — All 34 Broadcast Archetype Renderers + 12fps Dual-Cadence Choreography */
 (() => {
   'use strict';
 
   const EB = window.__EB;
   const {
-    clamp, easeOut, easeInOut, spring, esc, iconSVG, isDarkTheme, getAnnotationStyle,
+    clamp, easeOut, easeInOut, spring, step12, esc, iconSVG, isDarkTheme, getAnnotationStyle,
     getBeats, buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
     renderRoughHighlightSVG, renderCurvedArrowSVG, renderKickerHTML,
     renderCalloutPinSVG, renderArtStageHTML,
@@ -19,7 +19,7 @@
     const yIn = (1 - e1) * 20 - exF * 14;
     const exitOp = (1 - exF * 0.28).toFixed(3);
 
-    // Multi-beat choreography arrays (stamps & hanging_tag are rendered centrally in stage_core.js for all 31 archetypes!)
+    // Multi-beat choreography arrays (stamps & hanging_tag are rendered centrally in stage_core.js for all 34 archetypes!)
     const beatXray = getBeats(ev, 'xray')[0] || null;
     const beatPins = getBeats(ev, 'callout');
     const beatCircle = getBeats(ev, 'circle')[0] || null;
@@ -60,7 +60,7 @@
       </div>`;
     }
 
-    // 2. STAT / BIG_STAT
+    // 2. STAT / BIG_STAT (Crisp 0.65s Settle + Horizontal Swiss Proportional Bar)
     if (stype === 'stat' || stype === 'big_stat') {
       const hasArt = Boolean(assets[`cutout:${idx}`] || assets[`art:${idx}`]);
       const val = Number(sc.value ?? 0);
@@ -70,22 +70,29 @@
         numStr = `${sc.prefix || ''}——${sc.suffix || ''}`;
         ringP = 0;
       } else {
-        const p = easeOut((lt - revAt) / 0.85);
+        const p = easeOut((lt - revAt) / 0.65);
         const cur = val * p;
         const fmt = Number.isInteger(val) ? Math.round(cur).toLocaleString('en-US') : cur.toFixed(1);
         numStr = `${sc.prefix || ''}${fmt}${sc.suffix || ''}`;
-        ringP = easeOut((lt - revAt) / 0.90);
+        ringP = easeOut((lt - revAt) / 0.72);
       }
       const numSize = numStr.length <= 5 ? 142 : (numStr.length <= 8 ? 116 : 92);
       const pct = clamp(Number(sc.ring_percent ?? (sc.suffix === '%' ? val : 78)), 5, 100);
       const circ = 2 * Math.PI * 66;
       const off = circ * (1 - (pct / 100) * ringP);
       const breakdown = (sc.breakdown || []).slice(0, 3);
+      const pctItems = breakdown
+        .map(b => {
+          const m = String(b.value || '').match(/([\d.]+)\s*%/);
+          return m ? { label: String(b.label || ''), pct: clamp(Number(m[1]), 2, 100) } : null;
+        })
+        .filter(Boolean);
+      const showPropBar = pctItems.length >= 2 && pctItems.length <= 3;
 
-      return `<div class="sc-wrap" style="padding-top:${hasArt ? 4 : 26}px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+      return `<div class="sc-wrap" style="padding-top:${hasArt ? 4 : 24}px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
         ${renderKickerHTML(sc)}
-        ${hasArt ? renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, 286, beatXray, beatPins) : ''}
-        <div class="arch-card depth-mid" style="padding:32px 36px 28px;">
+        ${hasArt ? renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, 280, beatXray, beatPins) : ''}
+        <div class="arch-card depth-mid" style="padding:30px 36px 26px;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;">
             <div style="font-family:'Instrument Serif',serif;font-size:${numSize}px;line-height:0.95;color:var(--accent);font-variant-numeric:tabular-nums;">${esc(numStr)}</div>
             ${sc.delta ? `
@@ -96,13 +103,32 @@
                         stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 78 78)" />
               </svg>`}
           </div>
-          <div class="sc-rule" style="width:${Math.round(176 * e2)}px;margin:18px 0 16px;"></div>
+          <div class="sc-rule" style="width:${Math.round(176 * e2)}px;margin:16px 0 14px;"></div>
           <div style="font-family:'Instrument Serif',serif;font-size:44px;line-height:1.1;color:var(--ink);">${esc(sc.label || '')}</div>
           ${sc.subtext ? `<div class="sc-sub" style="font-size:23px;margin-top:10px;">${esc(sc.subtext)}</div>` : ''}
+          ${showPropBar ? (() => {
+            const p0 = pctItems[0].pct;
+            const p1 = pctItems[1].pct;
+            const barP = easeOut((lt - revAt - 0.16) / 0.52);
+            const sum = p0 + p1;
+            const w0 = sum <= 102 ? p0 : clamp(p0, 5, 95);
+            const w1 = sum <= 102 ? p1 : clamp(p1, 5, 100);
+            return `<div class="stat-prop-wrap">
+              <div class="stat-prop-track">
+                ${sum <= 102
+                  ? `<div class="stat-prop-fill-a" style="width:${(w0 * barP).toFixed(1)}%;"></div><div class="stat-prop-fill-b" style="width:${(w1 * barP).toFixed(1)}%;"></div>`
+                  : `<div class="stat-prop-fill-a" style="width:${(Math.min(w0, w1) * barP).toFixed(1)}%;"></div><div class="stat-prop-fill-b" style="width:${(Math.abs(w1 - w0) * barP).toFixed(1)}%;"></div>`}
+              </div>
+              <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.08em;color:var(--muted);margin-top:6px;text-transform:uppercase;">
+                <span>${esc(pctItems[0].label)} (${pctItems[0].pct}%)</span>
+                <span style="color:var(--accent);">${esc(pctItems[1].label)} (${pctItems[1].pct}%)</span>
+              </div>
+            </div>`;
+          })() : ''}
           ${breakdown.length ? `
-            <div style="display:grid;grid-template-columns:repeat(${breakdown.length},1fr);gap:16px;margin-top:24px;padding-top:18px;border-top:1px solid var(--border);">
+            <div style="display:grid;grid-template-columns:repeat(${breakdown.length},1fr);gap:16px;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
               ${breakdown.map((b, bi) => {
-                const bp = idx === 0 ? 1 : spring(vt - 0.18 - bi * 0.10, 200, 19);
+                const bp = idx === 0 ? 1 : spring(vt - 0.16 - bi * 0.09, 200, 19);
                 return `<div style="opacity:${clamp(bp * 1.6, 0, 1).toFixed(2)};transform:translate3d(0,${((1 - Math.min(1, bp)) * 12).toFixed(1)}px,0);">
                   <div style="font-family:'Instrument Serif',serif;font-size:38px;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums;">${esc(b.value)}</div>
                   <div style="font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;letter-spacing:0.09em;color:var(--muted);margin-top:4px;text-transform:uppercase;">${esc(b.label)}</div>
@@ -1151,7 +1177,7 @@
       </div>`;
     }
 
-    // 31. SPATIAL_BOARD / CANVAS_TOUR (Continuous 2.1x Drafting-Table World + Keyframed Camera Rig)
+    // 31. SPATIAL_BOARD / CANVAS_TOUR (Continuous 2.1x Drafting-Table World + Clamped Camera Rig)
     if (stype === 'spatial_board' || stype === 'canvas_tour') {
       const rawNodes = (sc.nodes || sc.clues || sc.steps || []).slice(0, 4);
       const fallbackNodes = [
@@ -1161,11 +1187,12 @@
       ];
       const nodes = rawNodes.length >= 2 ? rawNodes : fallbackNodes;
       const layoutPresets = [
-        { x: 110, y: 110, rot: -1.2 },
-        { x: 640, y: 310, rot: 1.0 },
-        { x: 1120, y: 130, rot: -0.9 },
-        { x: 620, y: 580, rot: 0.8 },
+        { x: 110, y: 110, rot: -1.1 },
+        { x: 600, y: 310, rot: 0.9 },
+        { x: 1060, y: 130, rot: -0.8 },
+        { x: 600, y: 570, rot: 0.7 },
       ];
+      const nodeW = 396;
       const placed = nodes.map((nd, ni) => {
         const lp = layoutPresets[ni % layoutPresets.length];
         return {
@@ -1173,7 +1200,7 @@
           x: Number(nd.x ?? lp.x),
           y: Number(nd.y ?? lp.y),
           rot: Number(nd.rot ?? lp.rot),
-          cx: Number(nd.x ?? lp.x) + 220,
+          cx: Number(nd.x ?? lp.x) + (nodeW / 2),
           cy: Number(nd.y ?? lp.y) + 120,
           imgSrc: assets[`desk:${idx}:${ni}`] || '',
         };
@@ -1187,14 +1214,14 @@
       const segFrac = rawSeg - sIdx;
       const moveP = easeInOut(clamp((segFrac - 0.14) / 0.42, 0, 1));
 
-      const camStops = placed.map(p => ({ fx: p.cx, fy: p.cy + 16, z: 1.24 }));
+      const camStops = placed.map(p => ({ fx: p.cx, fy: p.cy + 14, z: 1.12 }));
       const minX = Math.min(...placed.map(p => p.x));
-      const maxX = Math.max(...placed.map(p => p.x + 440));
+      const maxX = Math.max(...placed.map(p => p.x + nodeW));
       const minY = Math.min(...placed.map(p => p.y));
       const maxY = Math.max(...placed.map(p => p.y + 260));
       const spanW = Math.max(820, maxX - minX + 120);
       const spanH = Math.max(540, maxY - minY + 120);
-      const overviewZ = clamp(Math.min(780 / spanW, 700 / spanH), 0.48, 0.82);
+      const overviewZ = clamp(Math.min(770 / spanW, 690 / spanH), 0.48, 0.80);
       camStops.push({ fx: (minX + maxX) / 2, fy: (minY + maxY) / 2, z: overviewZ });
 
       const fromCam = camStops[Math.max(0, sIdx - 1)];
@@ -1234,14 +1261,179 @@
               return `<div class="sb-node ${isAct ? 'active-focus' : ''} ${isDim ? 'dim-bg' : ''}" style="left:${nd.x}px;top:${nd.y}px;transform:rotate(${nd.rot}deg);${hi ? 'border-top-color:var(--accent);' : ''}">
                 <div class="sb-pin"></div>
                 ${nd.tag ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.14em;color:${hi ? 'var(--accent)' : 'var(--ochre)'};text-transform:uppercase;margin-bottom:6px;">${esc(nd.tag)}</div>` : ''}
-                ${nd.imgSrc ? `<div style="width:100%;height:150px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${nd.imgSrc}" style="max-width:100%;max-height:146px;object-fit:contain;" /></div>` : ''}
-                ${nd.value ? `<div style="font-family:'Instrument Serif',serif;font-size:66px;line-height:0.96;color:${hi ? 'var(--accent)' : 'var(--ink)'};margin-bottom:4px;">${esc(nd.value)}</div>` : ''}
-                <div style="font-family:'Instrument Serif',serif;font-size:34px;line-height:1.08;color:var(--ink);">${esc(nd.title || '')}</div>
-                ${nd.desc ? `<div style="font-family:'Inter',sans-serif;font-size:19px;line-height:1.3;color:var(--muted);margin-top:6px;">${esc(nd.desc)}</div>` : ''}
+                ${nd.imgSrc ? `<div style="width:100%;height:142px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${nd.imgSrc}" style="max-width:100%;max-height:138px;object-fit:contain;" /></div>` : ''}
+                ${nd.value ? `<div style="font-family:'Instrument Serif',serif;font-size:62px;line-height:0.96;color:${hi ? 'var(--accent)' : 'var(--ink)'};margin-bottom:4px;">${esc(nd.value)}</div>` : ''}
+                <div style="font-family:'Instrument Serif',serif;font-size:32px;line-height:1.08;color:var(--ink);">${esc(nd.title || '')}</div>
+                ${nd.desc ? `<div style="font-family:'Inter',sans-serif;font-size:18px;line-height:1.3;color:var(--muted);margin-top:6px;">${esc(nd.desc)}</div>` : ''}
               </div>`;
             }).join('')}
           </div>
         </div>
+        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
+      </div>`;
+    }
+
+    // 32. MAP_3D / ATLAS_ORBIT (Johnny Harris CSS-3D Perspective-Tilted Cartography)
+    if (stype === 'map_3d' || stype === 'atlas_orbit') {
+      const stops = (sc.stops || sc.pins || [
+        { label: sc.origin || 'SHENZHEN', sub: sc.origin_sub || 'BASE ASSEMBLY', x: 24, y: 66 },
+        { label: sc.destination || 'GENEVA', sub: sc.dest_sub || 'FINAL STAMP', x: 74, y: 30, highlight: true },
+      ]).slice(0, 4);
+      const orbitP = clamp(lt / Math.max(meta.dur, 0.1), 0, 1);
+      const rotX = 28 - orbitP * 5.5;
+      const rotZ = -5.5 + orbitP * 7.0;
+      const scale3d = 1.02 + orbitP * 0.045;
+      const routeP = easeInOut((lt - 0.18) / Math.max(0.9, meta.dur * 0.56));
+      const p0 = stops[0];
+      const pLast = stops[stops.length - 1];
+      const x1 = Number(p0.x ?? 24) * 8.24;
+      const y1 = Number(p0.y ?? 66) * 5.0;
+      const x2 = Number(pLast.x ?? 74) * 8.24;
+      const y2 = Number(pLast.y ?? 30) * 5.0;
+      const cx = (x1 + x2) / 2;
+      const cy = Math.min(y1, y2) - 115;
+      const dashLen = 1100;
+      const lt12 = step12(lt);
+      const pulseR = 16 + Math.sin(lt12 * 6.0) * 5;
+      const badgeText = sc.route_label || sc.distance || `${stops[0].label} → ${pLast.label}`;
+
+      return `<div class="sc-wrap" style="padding-top:4px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+        ${renderKickerHTML(sc)}
+        ${sc.title ? `<div class="sc-title" style="font-size:52px;margin-bottom:14px;">${esc(sc.title)}</div>` : ''}
+        <div class="map3d-viewport depth-mid">
+          <div class="map3d-plane" style="transform:rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale3d.toFixed(4)});">
+            <svg viewBox="0 0 824 500" style="width:100%;height:100%;display:block;">
+              <defs>
+                <radialGradient id="m3dGlow_${idx}" cx="50%" cy="48%" r="60%">
+                  <stop offset="0%" stop-color="rgba(140,94,8,0.12)" />
+                  <stop offset="100%" stop-color="rgba(22,31,48,0.02)" />
+                </radialGradient>
+              </defs>
+              <rect x="0" y="0" width="824" height="500" fill="url(#m3dGlow_${idx})" />
+              <!-- Cartographic Topographic Contours & Graticule -->
+              ${[100, 200, 300, 400].map(gy => `<line x1="0" y1="${gy}" x2="824" y2="${gy}" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 6" opacity="0.55" />`).join('')}
+              ${[140, 280, 420, 560, 700].map(gx => `<line x1="${gx}" y1="0" x2="${gx}" y2="500" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 6" opacity="0.55" />`).join('')}
+              <path d="M 38 356 Q 170 250 280 288 T 486 244 T 748 168" fill="none" stroke="var(--border)" stroke-width="2" opacity="0.55" />
+              <path d="M 86 410 Q 250 320 412 332 T 764 236" fill="none" stroke="var(--border)" stroke-width="1.5" opacity="0.42" />
+              <path d="M 110 175 Q 290 120 448 158 T 740 112" fill="none" stroke="var(--border)" stroke-width="1.5" opacity="0.38" />
+              <!-- Ground Shadow of Curved Supply-Chain Arc -->
+              <path d="M ${x1.toFixed(1)} ${(y1 + 14).toFixed(1)} Q ${cx.toFixed(1)} ${(cy + 98).toFixed(1)} ${x2.toFixed(1)} ${(y2 + 14).toFixed(1)}"
+                    fill="none" stroke="rgba(22,31,48,0.20)" stroke-width="5" stroke-dasharray="${dashLen}" stroke-dashoffset="${(dashLen * (1 - routeP)).toFixed(1)}" />
+              <!-- Elevated Vector Route Arc -->
+              <path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}"
+                    fill="none" stroke="${accent}" stroke-width="6.5" stroke-linecap="round"
+                    stroke-dasharray="${dashLen}" stroke-dashoffset="${(dashLen * (1 - routeP)).toFixed(1)}" />
+              <!-- Origin & Destination Brass Rings -->
+              ${stops.map((st, si) => {
+                const sx = Number(st.x ?? (24 + si * 25)) * 8.24;
+                const sy = Number(st.y ?? (64 - si * 16)) * 5.0;
+                const hi = Boolean(st.highlight || si === stops.length - 1);
+                const sp = easeOut((lt - 0.14 - si * 0.34) / 0.36);
+                if (sp <= 0.02) return '';
+                return `
+                  <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(pulseR * sp).toFixed(1)}" fill="none" stroke="${hi ? accent : 'var(--ochre)'}" stroke-width="2.5" opacity="${(0.55 * sp).toFixed(2)}" />
+                  <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(8.5 * sp).toFixed(1)}" fill="${hi ? accent : 'var(--ink)'}" stroke="var(--surface)" stroke-width="3" />
+                `;
+              }).join('')}
+            </svg>
+          </div>
+          <!-- Altitude-Lifted Crisp Unskewed Pin Flags -->
+          ${stops.map((st, si) => {
+            const leftPct = clamp(Number(st.x ?? (24 + si * 25)), 16, 78);
+            const topPct = clamp(Number(st.y ?? (64 - si * 16)) - 13, 10, 74);
+            const sp = spring(lt - 0.18 - si * 0.34, 240, 17);
+            const hi = Boolean(st.highlight || si === stops.length - 1);
+            return `<div class="map3d-pin-flag" style="left:${leftPct}%;top:${topPct}%;border-left-color:${hi ? 'var(--accent)' : 'var(--ochre)'};opacity:${clamp(sp * 1.5, 0, 1).toFixed(2)};transform:translate(-50%, ${((1 - Math.min(1, sp)) * 14).toFixed(1)}px);">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:700;letter-spacing:0.1em;color:${hi ? 'var(--accent)' : 'var(--ink)'};text-transform:uppercase;">${esc(st.label || '')}</div>
+              ${st.sub ? `<div style="font-family:'Inter',sans-serif;font-size:14px;color:var(--muted);margin-top:2px;">${esc(st.sub)}</div>` : ''}
+            </div>`;
+          }).join('')}
+          <div class="map3d-route-pill">${esc(String(badgeText).toUpperCase())}</div>
+        </div>
+        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
+      </div>`;
+    }
+
+    // 33. RECEIPT_TEAR / THERMAL_PRINT (Physical Thermal Printer Slot Extruding Serrated Receipt)
+    if (stype === 'receipt_tear' || stype === 'thermal_print') {
+      const rows = (sc.items || sc.rows || [
+        { label: 'Base Room Rate', value: '$149.00' },
+        { label: 'Mandatory Resort Fee', value: '+$52.00', highlight: true },
+        { label: 'Occupancy + Fee Tax', value: '+$28.14' },
+      ]).slice(0, 6);
+      const total = sc.total || { label: 'CHARGED AT CHECKOUT', value: '$229.14' };
+      const lt12 = step12(lt);
+      const feedProg = easeOut(lt12 / Math.max(1.1, meta.dur * 0.52));
+      const slipOffset = (1 - feedProg) * -280;
+      const merchant = sc.merchant || sc.header || 'TERMINAL #04 // VERIFIED SLIP';
+
+      return `<div class="sc-wrap" style="padding-top:4px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+        ${renderKickerHTML(sc)}
+        ${sc.title ? `<div class="sc-title" style="font-size:54px;margin-bottom:16px;">${esc(sc.title)}</div>` : ''}
+        <div class="printer-wrap depth-mid">
+          <div class="printer-slot">
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.14em;color:#D8D2C5;">${esc(String(merchant).toUpperCase())}</span>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;letter-spacing:0.1em;color:#9EA8BA;">PRINTING</span>
+              <span class="printer-slot-led" style="opacity:${(0.45 + 0.55 * ((Math.floor(lt * 8) % 2) ? 1 : 0)).toFixed(2)};"></span>
+            </div>
+          </div>
+          <div class="printer-paper-mask">
+            <div class="printer-paper" style="transform:translate3d(0,${slipOffset.toFixed(1)}px,0);">
+              <div style="text-align:center;font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:0.14em;color:#525B6B;padding-bottom:14px;border-bottom:2px solid #161F30;margin-bottom:10px;">
+                ${esc(String(sc.store_name || sc.header || 'ITEMIZED RECEIPT AUDIT').toUpperCase())}
+              </div>
+              ${rows.map((r, ri) => {
+                const rp = easeOut((lt12 - 0.14 - ri * 0.24) / 0.20);
+                const hi = Boolean(r.highlight);
+                return `<div class="printer-row${hi ? ' hi' : ''}" style="opacity:${clamp(rp, 0, 1).toFixed(2)};transform:translate3d(0,${((1 - rp) * -10).toFixed(1)}px,0);">
+                  <span>${esc(r.label || '')}</span>
+                  <span style="font-variant-numeric:tabular-nums;font-weight:${hi ? 700 : 600};">${esc(r.value || '')}</span>
+                </div>`;
+              }).join('')}
+              ${(() => {
+                const totDelay = 0.14 + rows.length * 0.24 + 0.12;
+                const tp = spring(lt12 - totDelay, 260, 16);
+                return `<div class="printer-total" style="opacity:${clamp(tp * 1.5, 0, 1).toFixed(2)};transform:scale(${(0.95 + 0.05 * Math.min(1, tp)).toFixed(3)});">
+                  <span style="font-size:21px;letter-spacing:0.08em;">${esc(total.label || 'TOTAL')}</span>
+                  <span style="color:#C62828;font-variant-numeric:tabular-nums;">${esc(total.value || '')}</span>
+                </div>`;
+              })()}
+            </div>
+          </div>
+        </div>
+        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
+      </div>`;
+    }
+
+    // 34. XRAY_REVEAL / ANATOMY_SPLIT (Editorial Brushed-Brass Magnifying Loupe X-Ray)
+    if (stype === 'xray_reveal' || stype === 'anatomy_split') {
+      const baseSrc = assets[`cutout:${idx}`] || assets[`art:${idx}`] || '';
+      const xrSrc = assets[`xray:${idx}`] || baseSrc;
+      const scanP = clamp((lt - 0.12) / Math.max(1.2, meta.dur * 0.72), 0, 1);
+      const easeScan = easeInOut(scanP);
+      // Smooth figure-8 / horizontal inspection sweep across the hero object (824x540 stage)
+      const lx = 210 + easeScan * 404 + Math.sin(lt * 2.2) * 14;
+      const ly = 274 + Math.sin(easeScan * Math.PI * 1.6) * 62;
+      const radius = Number(sc.loupe_radius || 122);
+      const loupeLabel = sc.loupe_label || sc.callout || 'FORENSIC X-RAY SCAN';
+
+      return `<div class="sc-wrap" style="padding-top:4px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+        ${renderKickerHTML(sc)}
+        ${sc.title ? `<div class="sc-title" style="font-size:52px;margin-bottom:14px;">${esc(sc.title)}</div>` : ''}
+        <div class="loupe-stage depth-mid">
+          ${baseSrc
+            ? `<img class="loupe-base-img" src="${baseSrc}" />`
+            : `<div style="font-family:'Instrument Serif',serif;font-size:66px;color:var(--ink);padding:0 40px;text-align:center;">${esc(sc.headline || sc.label || 'SURFACE LAYER')}</div>`}
+          <div class="loupe-xray-layer" style="clip-path:circle(${radius}px at ${lx.toFixed(1)}px ${ly.toFixed(1)}px);">
+            ${xrSrc
+              ? `<img class="loupe-xray-img" src="${xrSrc}" style="filter:drop-shadow(0 0 14px rgba(242,197,107,0.45));" />`
+              : `<div style="font-family:'IBM Plex Mono',monospace;font-size:32px;font-weight:700;letter-spacing:0.1em;color:#F2C56B;text-align:center;padding:0 36px;">${esc(sc.xray_text || 'INTERNAL MECHANISM')}</div>`}
+          </div>
+          <div class="loupe-ring" style="left:${lx.toFixed(1)}px;top:${ly.toFixed(1)}px;width:${radius * 2 + 4}px;height:${radius * 2 + 4}px;"></div>
+          <div class="loupe-tag" style="left:${clamp(lx, 175, 650).toFixed(1)}px;top:${clamp(ly - radius - 48, 16, 460).toFixed(1)}px;">${esc(String(loupeLabel).toUpperCase())}</div>
+        </div>
+        ${sc.subtext ? `<div class="sc-sub" style="font-size:24px;margin-top:14px;">${esc(sc.subtext)}</div>` : ''}
         ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
       </div>`;
     }

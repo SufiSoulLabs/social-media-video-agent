@@ -54,6 +54,7 @@ _DYNAMIC_TYPES = {
     "word_act_out", "act_out", "ticker_tape", "market_scroll",
     "redacted_memo", "classified_file", "split_evidence", "object_proof",
     "spatial_board", "canvas_tour",
+    "map_3d", "atlas_orbit", "receipt_tear", "thermal_print", "xray_reveal", "anatomy_split",
 }
 _VISUAL_FOCAL_TYPES = set(_DYNAMIC_TYPES)
 
@@ -312,16 +313,22 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         norm_n = re.sub(r"\$?\d+\.\d+", "fifteen point one three", norm_n)
         return len(norm_n.split())
 
+    def _explicit_pauses_s(sc_item: dict) -> float:
+        raw_t = str(sc_item.get("narration", ""))
+        tag_s = sum(float(m.group(1)) for m in re.finditer(r"\[pause:([\d.]+)\]", raw_t))
+        return tag_s + float(sc_item.get("pause_after_s", 0.22))
+
     total_words = sum(len(strip_pause_tags(str(sc.get("narration", ""))).split()) for sc in scenes)
     total_spoken_w = sum(_spoken_word_count(sc) for sc in scenes)
-    est_dur_s = round(total_spoken_w / 2.65 + len(scenes) * 0.22, 1) if total_spoken_w else 0.0
+    total_est_pauses = sum(_explicit_pauses_s(sc) for sc in scenes)
+    est_dur_s = round(total_spoken_w / 2.32 + total_est_pauses, 1) if total_spoken_w else 0.0
     est_wpm = None
     if not scenes_meta:
         for idx_w, sc in enumerate(scenes):
             nw = _spoken_word_count(sc)
-            spd_w = float(sc.get("speed", 1.04 if idx_w == 0 else 1.02))
-            est_sc_s = nw / (2.65 * max(0.8, spd_w))
-            if idx_w == 0 and est_sc_s > 3.6:
+            spd_w = float(sc.get("speed", 1.04 if idx_w == 0 else (0.96 if sc.get("twist") else 1.02)))
+            est_sc_s = nw / (2.32 * max(0.8, spd_w)) + _explicit_pauses_s(sc)
+            if idx_w == 0 and est_sc_s > 3.55:
                 deduct("hook", 5, f"scene 1 spoken hook ~{est_sc_s:.1f}s ({nw} spoken words; tighten for <=3.4s)")
             if idx_w > 0 and est_sc_s > 7.2:
                 deduct("pacing", 4, f"scene {idx_w + 1} spoken narration ~{est_sc_s:.1f}s ({nw} spoken words; aim <=6.8s)")
@@ -587,6 +594,7 @@ def verify_render(
     frame0_contrast = float(da.get("frame0_contrast_ratio", 10.0))
     min_scene_contrast = float(da.get("min_scene_contrast_ratio", frame0_contrast))
     min_stage_fill = float(da.get("min_stage_fill_ratio", 0.65))
+    min_hero_height_px = int(da.get("min_hero_height_px", 320))
     max_jaccard = float(plan_eval.get("max_jaccard_similarity", 0.0))
     ungrounded_nums = plan_eval.get("ungrounded_numbers") or []
 
@@ -645,6 +653,8 @@ def verify_render(
         warns.append(f"unmatched word-sync cues: {', '.join(unmatched_cues[:4])}")
     if missing_beat_stamps > 0:
         warns.append(f"{missing_beat_stamps} active stamp/beat-stamp(s) missing from rendered DOM")
+    if min_hero_height_px < 140:
+        warns.append(f"undersized hero focal element ({min_hero_height_px}px < 140px; enlarge cutout/card for mobile presence)")
     studio_score = 100
     if wer is not None and wer > 0.14:
         warns.append(f"ASR pronunciation WER={wer:.1%} (consider pronounce{{}} overrides for: {', '.join(suspect)})")
@@ -696,6 +706,8 @@ def verify_render(
             "frame0_contrast_ratio": frame0_contrast,
             "min_scene_contrast_ratio": min_scene_contrast,
             "min_stage_fill_ratio": min_stage_fill,
+            "min_hero_height_px": min_hero_height_px,
+            "hero_scale_ok": min_hero_height_px >= 140,
             "fonts_loaded": bool(da.get("fonts_loaded", True)),
             "frame0_std": round(frame0_std, 2),
             "frame0_edge_density": da.get("frame0_edge_density"),

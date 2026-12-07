@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -119,7 +120,7 @@ def run_doctor() -> int:
     failed = [c for c in checks if not c[1]]
     report = {
         "healthy": len(failed) == 0,
-        "version": "v11.0",
+        "version": "v12.0",
         "passed": len(checks) - len(failed),
         "total": len(checks),
         "web_renderer_binary": web_detail if web_ok else None,
@@ -173,7 +174,7 @@ from visual_engine import (
     transition_blend,
     wrap_text,
 )
-from web_renderer import is_web_renderer_available, render_hook_variant_web, render_web_episode
+from web_renderer import is_web_renderer_available, render_hook_variant_web, render_stills_preflight, render_web_episode
 
 
 def _resolve_asset_path(raw: str | None, plan_dir: Path | None) -> Path | None:
@@ -600,9 +601,17 @@ def render_and_verify(
     part_next = plan.get("part_next_teaser") or meta.get("part_next_teaser") or ""
     series_note = f" | **Series:** `Ep. {ep_num}`" + (f" → Next: *{part_next}*" if part_next else "") if ep_num else ""
     yt_title_raw = str(meta.get("youtube_title") or plan.get("title", "")).strip()
-    yt_title_55 = yt_title_raw if len(yt_title_raw) <= 55 else (yt_title_raw[:52].rstrip() + "...")
+    yt_title_40 = yt_title_raw if len(yt_title_raw) <= 40 else (yt_title_raw[:37].rstrip() + "...")
     tt_caption = str(meta.get("tiktok_caption") or meta.get("instagram_caption") or "").strip()
     tt_debate = str(meta.get("tiktok_debate_comment") or meta.get("pinned_comment") or "").strip()
+    dm_keyword = str(meta.get("dm_keyword") or "").strip().upper()
+    dm_magnet = str(meta.get("dm_lead_magnet") or "We'll DM you the verified checklist & primary sources.").strip()
+    dm_block = (
+        f"\n## 4. Comment-to-DM Automation Funnel (`{dm_keyword}`)\n"
+        f"- **Trigger Keyword:** `{dm_keyword}` (also displayed on Carousel Closer Slide)\n"
+        f"- **Pinned / Caption CTA:** Comment **`{dm_keyword}`** and I'll send you the exact breakdown & checklist.\n"
+        f"- **Instant Auto-DM Reply:** *\"Here's the verified {plan.get('title', 'Exhibit B')} breakdown + checklist: {dm_magnet} — reply with the next everyday fee you want audited.\"*\n"
+    ) if dm_keyword else ""
 
     var_block = ""
     if variant_info:
@@ -622,7 +631,7 @@ def render_and_verify(
     n_gates = len(qa_report["gates"])
     (out_dir / "post_pack.md").write_text(
         f"# {plan.get('title', 'Episode')}\n\n"
-        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`{chosen_renderer}`, safe_zone=`{m.get('safe_zone', safe_zone)}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, TikTok Rail Spill `{m.get('tiktok_rail_spill_px', 0)}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
+        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`{chosen_renderer}`, safe_zone=`{m.get('safe_zone', safe_zone)}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, TikTok Rail Spill `{m.get('tiktok_rail_spill_px', 0)}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Hero Min `{m.get('min_hero_height_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
         f"- **Scores:** Studio `{qa_report['studio_score']}/100` ({n_gates}/{n_gates} Gates Passed) | Viral Readiness `{qa_report['viral_score']}/100` ({bd_s}) | Alignment: `{m.get('alignment_source')}` | FK Grade: `{plan_eval.get('fk_grade_level')}` | Beat Stdev: `{m.get('beat_interval_stdev_s')}s`{series_note}\n"
         f"- **Launch Assets:** 9:16 `{cover_path}` | 4:5 Profile Grid `{cover_4x5_path}` | 9:16 Story Card `{story_card_path}` | **SRT:** `{out_dir / 'captions.srt'}` | **QA:** `{out_dir / 'qa_sheet.png'}` | **Transitions:** `{out_dir / 'transition_sheet.png'}` | **Energy:** `{out_dir / 'energy_profile.json'}`{car_note}\n"
         f"- **Primary Search Query:** `{search_kw}` | **Target DM-Send Persona:** {send_persona}\n"
@@ -631,16 +640,16 @@ def render_and_verify(
         f"1. **T+0h (Native Upload — Zero Watermarks):** Upload `final_video.mp4` (+ `final_video_hook_*.mp4`) natively to **Instagram Trial Reels**, **YouTube Shorts**, and **TikTok**.\n"
         f"2. **T+2m (Comment + Story Velocity):** Post the platform-native **Pinned Comment** below AND share `story_card.png` to IG Story / Broadcast Channel with: *\"{story_teaser}\"*\n"
         f"3. **T+4h (Trial Winner Promotion):** Run `growth_ops.py log-ab` (Bonferroni z-test) and promote the statistical winner to Main IG Grid with matching `cover_4x5*.png`.\n"
-        f"4. **T+24h (9× Save Multiplier):** Publish `carousel/slide_01..0N.png` (Cover → Evidence → Save/Follow Closer) to **Instagram Feed** & **TikTok Photo Mode**.\n"
+        f"4. **T+24h (9× Save + Slide-2 Resurface Multiplier):** Publish `carousel/slide_01..0N.png` (Cover → **Slide-2 Resurface Hook** → Evidence → Save/DM Closer) to **Instagram Feed** & **TikTok Photo Mode**.\n"
         f"5. **T+48h (Closed-Loop Growth):** Log Insights via `growth_ops.py log` (with `--drop-second` if any cliff appears) so winners auto-queue 2 `HIGH_SEQUEL` slots and run `growth_ops.py rebalance` after Day 14.\n\n"
         f"## 1. Instagram Reels (Google-Search Indexed + Sends/Reach Engine)\n"
         f"- **Feed Fold (first 125 chars):** {plan_eval['ig_fold_preview']}\n"
         f"- **DM-Send Trigger:** Target *{send_persona}* — frame caption as something worth forwarding to one specific person.\n"
-        f"- **T+24h Carousel Cue:** Repost `carousel/` 24 hours later with pinned comment linking back to this Reel.\n\n"
+        f"- **T+24h Carousel Cue:** Repost `carousel/` 24 hours later (Slide 2 acts as an independent IG Resurface scroll-stopper).\n\n"
         f"{meta.get('instagram_caption', '')}\n\n{tags}\n\n"
         f"- **SEO Alt-Text:** `{meta.get('alt_text') or plan.get('title', 'Editorial motion essay')}`\n\n"
-        f"## 2. YouTube Shorts (<55-Char SEO Title + Search Intent)\n"
-        f"- **Mobile-Safe Title (`{len(yt_title_55)}/55` chars):** **{yt_title_55}**\n"
+        f"## 2. YouTube Shorts (<=40-Char Mobile SEO Title + Search Intent)\n"
+        f"- **Mobile-Safe Title (`{len(yt_title_40)}/40` chars):** **{yt_title_40}**\n"
         f"- **Search Query Target:** `{search_kw}`\n\n"
         f"{meta.get('youtube_description', '')}\n\n{tags}\n\n"
         f"- **Pinned Binge Comment:** > {meta.get('pinned_comment', '')}\n\n"
@@ -649,6 +658,7 @@ def render_and_verify(
         f"- **Searchable Keyword Caption:**\n\n"
         f"{tt_caption}\n\n{tags}\n\n"
         f"- **TikTok Debate / Comment Trigger:** > {tt_debate}\n"
+        f"{dm_block}"
         f"{src_block}",
         encoding="utf-8",
     )
@@ -669,6 +679,89 @@ def render_and_verify(
         print(f"[WARN] {w}")
     print(f"[OK] {out_mp4.name} ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer={chosen_renderer}, {m['lufs']} LUFS, studio={qa_report['studio_score']}/100, viral={qa_report['viral_score']}/100)")
     return out_mp4
+
+
+def run_stills_preflight_cli(plan: dict, out_dir: Path, plan_dir: Path | None = None, safe_zone: str = "ig") -> int:
+    """Instant ~3-5s visual pre-flight without video encoding: renders qa_sheet.png, cover_4x5.png & stills_audit.json."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ev = evaluate_plan(plan, plan_dir=plan_dir)
+    res = render_stills_preflight(plan, None, out_dir, plan_dir=plan_dir, safe_zone=safe_zone)
+    _save_qa_sheet(res["qa_thumbs"], out_dir / "qa_sheet.png")
+    da = res["dom_audit"]
+    payload = {
+        "mode": "stills_preflight",
+        "elapsed_s": res["elapsed_s"],
+        "frames_sampled": res["frames_sampled"],
+        "qa_sheet": str(out_dir / "qa_sheet.png"),
+        "cover_4x5": res["cover_4x5"],
+        "viral_score": ev["viral_score"],
+        "estimated_duration_s": ev.get("estimated_duration_s"),
+        "warnings": ev.get("warnings") or [],
+        "dom_audit": da,
+    }
+    (out_dir / "stills_audit.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(json.dumps(payload, indent=2))
+    ok = (
+        int(da.get("max_hud_spill_px", 0)) == 0
+        and int(da.get("max_stage_overflow_px", 0)) == 0
+        and int(da.get("max_text_collisions", 0)) == 0
+        and float(da.get("min_scene_contrast_ratio", 10.0)) >= 4.5
+        and bool(da.get("fonts_loaded", True))
+    )
+    return 0 if ok else 1
+
+
+def run_only_audio_remux(
+    plan: dict, out_dir: Path, voice_wav: Path | None = None,
+    music_wav: Path | None = None, backtime_music: bool = False,
+) -> int:
+    """Fast <5s audio-only re-synthesis & stream-copy (-c:v copy) remux onto existing final_video.mp4."""
+    t0 = time.monotonic()
+    out_mp4 = out_dir / "final_video.mp4"
+    if not out_mp4.exists():
+        raise FileNotFoundError(f"--only-audio requires an existing {out_mp4} to remux.")
+    audio = synthesize_audio(
+        plan, out_dir, voice_wav=voice_wav, music_wav=music_wav, backtime_music=backtime_music
+    )
+    remux_tmp = out_dir / "_tmp" / "remuxed.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(out_mp4), "-i", str(audio["master"]),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(SR),
+            "-shortest", "-movflags", "+faststart", str(remux_tmp),
+        ],
+        check=True, capture_output=True,
+    )
+    remux_tmp.replace(out_mp4)
+    loud = audio["loudness"]
+    integ = audio["integrity"]
+    lufs = float(loud.get("lufs", -99.0))
+    tp = float(loud.get("true_peak", loud.get("tp", -1.0)))
+    lra = float(loud.get("lra", 0.0))
+    lufs_ok = (-16.2 <= lufs <= -11.8) and (tp <= -0.3) and (lra <= 10.5)
+    edge_db = integ.get("loop_edge_max_dbfs")
+    twist_db = integ.get("twist_silence_dbfs")
+    loop_ok = (edge_db is None) or (float(edge_db) <= -26.0)
+    twist_ok = (twist_db is None) or (float(twist_db) <= -32.0)
+    shutil.rmtree(out_dir / "_tmp", ignore_errors=True)
+    summary = {
+        "mode": "only_audio_remux",
+        "elapsed_s": round(max(0.01, time.monotonic() - t0), 2),
+        "video": str(out_mp4),
+        "duration_s": round(float(audio["total"]), 2),
+        "engine": audio["engine"],
+        "voice": audio["voice"],
+        "lufs": round(lufs, 2),
+        "true_peak_dbtp": round(tp, 2),
+        "lra": round(lra, 2),
+        "loop_edge_max_dbfs": edge_db,
+        "twist_silence_dbfs": twist_db,
+        "passed": bool(lufs_ok and loop_ok and twist_ok),
+    }
+    print(json.dumps(summary, indent=2))
+    return 0 if summary["passed"] else 1
 
 
 def self_test() -> None:
@@ -718,7 +811,7 @@ def self_test() -> None:
         assert cut.getpixel((cut.width // 2, cut.height // 2))[3] > 235
 
         plan = {
-            "title": "Self Test v8", "theme": "paper", "preset": "exhibit_b", "series_tag": "EXHIBIT B // TEST", "brand_handle": "@EXHIBITB",
+            "title": "Self Test v12", "theme": "paper", "preset": "exhibit_b", "series_tag": "EXHIBIT B // TEST", "brand_handle": "@EXHIBITB",
             "scenes": [
                 {"type": "match_cut", "kicker": "OPENER", "frames": ["$5.75", "38 CENTS", "15X MARKUP"], "narration": "Test match cut"},
                 {"type": "title", "kicker": "HOOK", "headline": "Cutout *gouache* works", "art_image": str(prop_p), "cutout": True, "xray": True, "callout_pin": {"x": 0.45, "y": 0.5, "label": "X-RAY CORE"}, "stamp": "VERIFIED", "camera": "push_in", "narration": "Test hook"},
@@ -764,11 +857,11 @@ def self_test() -> None:
         assert len(slides) == 8 and Image.open(slides[0]).size == (1080, 1350)
         sc_p = render_story_card(plan, tp / "story_card.png", audio, bases, themes, bg_p, art_p, cut_p, ext_p, vid_p)
         assert sc_p.exists() and Image.open(sc_p).size == (W, H)
-    print("[self-test v8.0] ALL 26 ARCHETYPES + CIE-LAB CUTOUT + ZERO-SPILL CAPTIONS + 8-DIM LINTER + CAROUSEL + STORY CARD OK")
+    print("[self-test v12.0] ALL 26 PIL ARCHETYPES + CIE-LAB CUTOUT + ZERO-SPILL CAPTIONS + 8-DIM LINTER + CAROUSEL + STORY CARD OK")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build top-0.1% 9:16 faceless editorial reel + 4:5 carousel + Story card (v11.0).")
+    ap = argparse.ArgumentParser(description="Build top-0.1% 9:16 faceless editorial reel + Slide-2 Resurface 4:5 carousel + Story card (v12.0).")
     ap.add_argument("plan_json", nargs="?", type=Path)
     ap.add_argument("out_dir", nargs="?", type=Path)
     ap.add_argument("--voice-wav", type=Path, default=None, help="Optional human/external voiceover WAV.")
@@ -779,6 +872,8 @@ def main() -> int:
     ap.add_argument("--preset", default=None, choices=PRESET_CHOICES, help="Optional visual preset override.")
     ap.add_argument("--workers", type=int, default=None, help="Optional Chromium worker count override.")
     ap.add_argument("--preview", action="store_true", help="Render Scene 1 only for rapid hook check.")
+    ap.add_argument("--stills", action="store_true", help="Instant ~4s visual pre-flight: render qa_sheet.png + cover_4x5.png + DOM audit without MP4 encoding.")
+    ap.add_argument("--only-audio", action="store_true", help="Fast <5s audio re-synthesis + stream-copy (-c:v copy) remux onto existing final_video.mp4.")
     ap.add_argument("--lint-only", action="store_true", help="Run instant 8-dimension Anti-Slop, Search SEO & Viral Scorecard without rendering.")
     ap.add_argument("--no-carousel", action="store_true", help="Skip 1080x1350 companion carousel generation.")
     ap.add_argument("--clean-video", action="store_true", help="Also export captionless final_video_clean.mp4.")
@@ -805,6 +900,15 @@ def main() -> int:
     if not args.out_dir:
         ap.error("Provide out_dir.")
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    if args.stills:
+        return run_stills_preflight_cli(plan, args.out_dir.resolve(), plan_dir=plan_dir, safe_zone=args.safe_zone)
+    if args.only_audio:
+        return run_only_audio_remux(
+            plan, args.out_dir.resolve(),
+            voice_wav=args.voice_wav.resolve() if args.voice_wav else None,
+            music_wav=args.music_wav.resolve() if args.music_wav else None,
+            backtime_music=args.backtime,
+        )
     if args.preview:
         plan = {**plan, "scenes": plan["scenes"][:1]}
     render_and_verify(

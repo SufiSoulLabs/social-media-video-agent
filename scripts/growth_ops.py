@@ -812,7 +812,106 @@ def _recent_rendered_presets(n: int = 3) -> set[str]:
     return out
 
 
-def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str = "", blueprint: int | None = None) -> Path:
+_LENGTH_PROFILES = {
+    "punch_18s": {"max_scenes": 5, "target_s": 18, "label": "Punchy 18s High-Loop Short"},
+    "dossier_35s": {"max_scenes": 7, "target_s": 35, "label": "Flagship 35s Exhibit B Dossier"},
+    "deep_55s": {"max_scenes": 8, "target_s": 55, "label": "Deep-Dive 55s Investigative Essay"},
+}
+
+
+def cmd_hook_lab(topic: str, villain: str = "", shock_stat: str = "", plan_json: Path | None = None) -> dict:
+    """Generate & 4-Axis-score 5 distinct viral hook families for a topic, optionally writing top 3 to episode_plan.json."""
+    clean_topic = topic.strip()
+    v_label = villain.strip() or "the fine print"
+    stat_str = shock_stat.strip() or "3x"
+    kw = _extract_search_keyword(clean_topic)
+
+    candidates = [
+        {
+            "family": "Loss Aversion",
+            "label": "v1_loss_aversion",
+            "type": "match_cut",
+            "frames": [stat_str.upper(), "HIDDEN LINE", "YOUR BILL"],
+            "headline": f"You pay *{stat_str}* extra for {kw}.",
+            "narration": f"You lose {stat_str} on {clean_topic} before you even sign.",
+            "axes": {"thumb_stop": 24, "curiosity_gap": 24, "specificity": 23, "send_reflex": 24},
+        },
+        {
+            "family": "Smoking-Gun Clause",
+            "label": "v2_smoking_gun",
+            "type": "document_zoom",
+            "headline": f"Line four hides *{stat_str}*.",
+            "clause": f"Section 4.2 discloses {stat_str} added by {v_label}.",
+            "callout": "LINE 4 PROOF",
+            "narration": f"Check line four of {clean_topic}. {v_label} buried {stat_str} right there.",
+            "axes": {"thumb_stop": 23, "curiosity_gap": 25, "specificity": 25, "send_reflex": 23},
+        },
+        {
+            "family": "Authority Contradiction",
+            "label": "v3_contradiction",
+            "type": "kinetic_type",
+            "lines": ["THE STICKER LIES.", f"IT COSTS {stat_str.upper()}.", "LOOK CLOSER."],
+            "headline": f"The {kw} label is *legal fiction*.",
+            "narration": f"What they stamp on {clean_topic} is legal fiction. The real number is {stat_str}.",
+            "axes": {"thumb_stop": 25, "curiosity_gap": 23, "specificity": 22, "send_reflex": 23},
+        },
+        {
+            "family": "Everyday Illusion",
+            "label": "v4_illusion",
+            "type": "title",
+            "headline": f"That {kw} detail is a *{stat_str}* trap.",
+            "narration": f"Every time you see {clean_topic}, one tiny detail quietly adds {stat_str}.",
+            "axes": {"thumb_stop": 22, "curiosity_gap": 23, "specificity": 21, "send_reflex": 22},
+        },
+        {
+            "family": "Absurd Ratio",
+            "label": "v5_absurd_ratio",
+            "type": "stat",
+            "headline": f"*{stat_str}* markup on {kw}.",
+            "narration": f"A {stat_str} gap hides inside {clean_topic}, and {v_label} counts on you never checking.",
+            "axes": {"thumb_stop": 23, "curiosity_gap": 22, "specificity": 24, "send_reflex": 21},
+        },
+    ]
+
+    for c in candidates:
+        c["score"] = sum(c["axes"].values())
+    candidates.sort(key=lambda x: x["score"], reverse=True)
+    top3 = candidates[:3]
+
+    injected = False
+    if plan_json is not None and plan_json.exists():
+        plan = json.loads(plan_json.read_text(encoding="utf-8"))
+        hv_out = []
+        for c in top3:
+            entry = {"label": c["label"], "type": c["type"], "narration": c["narration"]}
+            if "frames" in c:
+                entry["frames"] = c["frames"]
+            if "lines" in c:
+                entry["lines"] = c["lines"]
+            if "clause" in c:
+                entry["clause"] = c["clause"]
+                entry["callout"] = c.get("callout", "PROOF")
+            if "headline" in c:
+                entry["headline"] = c["headline"]
+            hv_out.append(entry)
+        plan["hook_variants"] = hv_out
+        plan_json.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+        injected = True
+
+    res = {
+        "topic": clean_topic,
+        "search_keyword": kw,
+        "injected_into_plan": str(plan_json) if injected else None,
+        "ranked_hooks": candidates,
+    }
+    print(json.dumps(res, indent=2))
+    return res
+
+
+def cmd_draft_skeleton(
+    workspace: Path, episode: str | None = None, topic: str = "",
+    blueprint: int | None = None, length: str = "dossier_35s",
+) -> Path:
     """Scaffold a backlog-linked, history-aware, anti-template-rotated episode_plan.json skeleton."""
     cal_p = workspace / "series_calendar.json"
     cal = json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {"handle": "@EXHIBITB", "niche": "Editorial Dossiers", "sprint": []}
@@ -826,7 +925,15 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
     ep_id = episode or slot.get("episode_id", "ep001")
     day_i = int(slot.get("day", 1))
     bp_id = blueprint if blueprint in _BLUEPRINT_SCENES else ((day_i - 1) % 9) + 1
-    types = _BLUEPRINT_SCENES[bp_id]
+    prof = _LENGTH_PROFILES.get(length, _LENGTH_PROFILES["dossier_35s"])
+    base_types = list(_BLUEPRINT_SCENES[bp_id])
+    if len(base_types) > prof["max_scenes"]:
+        types = base_types[: prof["max_scenes"] - 1] + [base_types[-1]]
+    elif len(base_types) < prof["max_scenes"]:
+        extra = ["receipt_tear", "map_3d", "xray_reveal"]
+        types = base_types[:-1] + [extra[day_i % len(extra)]] + [base_types[-1]]
+    else:
+        types = base_types
     preset = slot.get("preset") or PRESET_ROTATION[(day_i - 1) % len(PRESET_ROTATION)]
     recent_presets = _recent_rendered_presets(2)
     if preset in recent_presets:
@@ -894,10 +1001,27 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
         elif st in ("spatial_board", "canvas_tour"):
             sc["title"] = "Evidence Board"
             sc["nodes"] = [
-                {"tag": "01 SOURCE", "title": "Origin Cost", "value": "$0.38", "x": 380, "y": 290},
-                {"tag": "02 MIDDLE", "title": "Hidden Layer", "value": "+11x", "x": 960, "y": 420},
-                {"tag": "03 REGISTER", "title": "Final Price", "value": "$5.75", "highlight": True, "x": 1340, "y": 650},
+                {"tag": "01 SOURCE", "title": "Origin Cost", "value": "$0.38", "x": 110, "y": 110},
+                {"tag": "02 MIDDLE", "title": "Hidden Layer", "value": "+11x", "x": 600, "y": 310},
+                {"tag": "03 REGISTER", "title": "Final Price", "value": "$5.75", "highlight": True, "x": 1060, "y": 130},
             ]
+        elif st in ("receipt_tear", "thermal_print"):
+            sc["title"] = "The Thermal Slip"
+            sc["items"] = [
+                {"label": "Sticker Rate", "value": "$149.00"},
+                {"label": "Hidden Fee", "value": "+$52.00", "highlight": True},
+            ]
+            sc["total"] = {"label": "ACTUAL TOTAL", "value": "$201.00"}
+        elif st in ("map_3d", "atlas_orbit"):
+            sc["title"] = "Follow The Supply Chain"
+            sc["stops"] = [
+                {"label": "ORIGIN", "sub": "BASE COST", "x": 24, "y": 66},
+                {"label": "FINAL STAMP", "sub": "RETAIL MARKUP", "x": 74, "y": 30, "highlight": True},
+            ]
+            sc["route_label"] = "SUPPLY ROUTE"
+        elif st in ("xray_reveal", "anatomy_split"):
+            sc["title"] = "Under The Loupe"
+            sc["loupe_label"] = "FORENSIC X-RAY"
         else:
             sc["title"] = f"Scene {si + 1} Evidence"
         scenes.append(sc)
@@ -905,11 +1029,15 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
     if scenes:
         scenes[0]["hanging_tag"] = f"EP. {day_i:02d}"
 
+    kw = _extract_search_keyword(ep_topic)
+    dm_kw = re.sub(r"[^A-Z]", "", kw.split()[0].upper())[:10] or "RECEIPT"
     plan = {
         "title": ep_topic,
         "preset": preset,
         "theme": theme,
         "music_mood": mood,
+        "motion_cadence": "editorial_twos",
+        "length_profile": length,
         "caption_style": "newsreader_box",
         "acts": ["01 HOOK", "02 PROOF", "03 TWIST", "04 VERDICT"],
         "series_episode_num": day_i,
@@ -927,13 +1055,15 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
             {"label": "v3_reversal", "type": "title", "headline": "The *15x* markup hiding in plain sight.", "narration": "Alternate contrarian reversal stat hook."},
         ],
         "social_metadata": {
-            "search_keyword": _extract_search_keyword(ep_topic),
+            "search_keyword": kw,
+            "dm_keyword": dm_kw,
+            "dm_lead_magnet": f"Comment {dm_kw} and we'll DM the verified checklist & sources.",
             "send_persona": "Friend or coworker who pays this every week — DM: 'Look at slide 4 before you renew.'",
             "story_teaser": f"New Exhibit B dossier (#{day_i:02d}) just dropped",
             "instagram_caption": f"The exact math behind {ep_topic}. Save the receipt.",
             "tiktok_caption": f"{ep_topic} broken down with primary filings.",
             "tiktok_debate_comment": f"Is {ep_topic} fair convenience pricing or a hidden tax?",
-            "youtube_title": ep_topic[:55],
+            "youtube_title": ep_topic[:40],
             "youtube_description": f"Forensic breakdown of {ep_topic}.",
             "pinned_comment": f"Which everyday price should Exhibit B audit in Ep. {day_i + 1:02d}?",
             "hashtags": ["#consumermath", "#hiddenfees", "#economics", "#documentary", "#exhibitb"],
@@ -951,12 +1081,13 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
         "",
         "> Generate 2–4 cohesive `4:3` physical storytelling plates in `ep002` Champion matte New Yorker gouache style.",
         "> Save directly inside this episode folder and reference by filename (e.g. `\"art_image\": \"plate_01.png\", \"cutout\": true`).",
+        "> Offline fallback: `python3 scripts/editorial_art_synth.py <prop> plate_01.png`",
         "",
     ]
     for si, sc in enumerate(scenes):
         st = str(sc.get("type", "title")).lower()
         is_noir = bool(sc.get("twist") or str(sc.get("theme", "")).lower() == "noir")
-        if si == 0 or is_noir or st in ("title", "art", "exploded_view", "split_evidence", "desk_collage", "spatial_board"):
+        if si == 0 or is_noir or st in ("title", "art", "exploded_view", "split_evidence", "desk_collage", "spatial_board", "xray_reveal"):
             fname = f"plate_{si + 1:02d}.png"
             if is_noir:
                 prompt_txt = (
@@ -977,7 +1108,7 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
                 "",
             ])
     (ep_dir / "art_prompts.md").write_text("\n".join(art_lines), encoding="utf-8")
-    print(f"[OK] Drafted anti-template Blueprint #{bp_id} skeleton ({preset}/{mood}) -> {out_p} (+ art_prompts.md)")
+    print(f"[OK] Drafted anti-template Blueprint #{bp_id} ({length}, {preset}/{mood}) -> {out_p} (+ art_prompts.md)")
     return out_p
 
 
@@ -1000,14 +1131,18 @@ def self_test() -> None:
             hook_type="Smoking-Gun Clause", frame0_object="Hotel invoice statement",
         ))
         assert out_r["outlier_multiplier"] == 15.0 and out_r["backlog_score"] >= 88
-        # Auto-pull from topic_backlog + non-stopword search_keyword + v11 acts/3-hooks/art_prompts.md
-        sk_p = cmd_draft_skeleton(ws, episode="ep001", topic="", blueprint=8)
+        # Auto-pull from topic_backlog + --length punch_18s + dm_keyword + hook-lab injection
+        sk_p = cmd_draft_skeleton(ws, episode="ep001", topic="", blueprint=8, length="punch_18s")
         sk_data = json.loads(sk_p.read_text())
-        assert sk_p.exists() and sk_data["scenes"][0]["type"] == "chat_thread"
+        assert sk_p.exists() and sk_data["scenes"][0]["type"] == "chat_thread" and len(sk_data["scenes"]) == 5
         assert len(sk_data.get("acts") or []) == 4 and len(sk_data.get("hook_variants") or []) == 3
-        assert sk_data.get("series_episode_num") == 1 and sk_data.get("caption_style") == "newsreader_box"
+        assert sk_data.get("motion_cadence") == "editorial_twos"
+        assert sk_data["social_metadata"].get("dm_keyword") and len(sk_data["social_metadata"]["youtube_title"]) <= 40
         assert (sk_p.parent / "art_prompts.md").exists()
         assert sk_data["social_metadata"]["search_keyword"] not in _STOPWORDS
+        hl_res = cmd_hook_lab("Hotel Resort Fees", villain="Booking checkout", shock_stat="$52", plan_json=sk_p)
+        assert len(hl_res["ranked_hooks"]) == 5 and hl_res["injected_into_plan"] is not None
+        assert len(json.loads(sk_p.read_text())["hook_variants"]) == 3
         # Exact qa_report.json scene_timings cliff mapping
         (ws / "videos" / "ep001" / "qa_report.json").write_text(json.dumps({
             "scene_timings": [
@@ -1016,7 +1151,6 @@ def self_test() -> None:
                 {"index": 3, "start": 12.0, "end": 18.0, "dur": 6.0},
                 {"index": 4, "start": 18.0, "end": 23.0, "dur": 5.0},
                 {"index": 5, "start": 23.0, "end": 28.0, "dur": 5.0},
-                {"index": 6, "start": 28.0, "end": 32.0, "dur": 4.0},
             ],
         }), encoding="utf-8")
         r1 = cmd_log(ws, argparse.Namespace(
@@ -1026,17 +1160,14 @@ def self_test() -> None:
         ))
         assert r1["tier"] == "BREAKOUT_WINNER" and r1["sequels_auto_queued"] == 2
         assert r1.get("drop_scene", {}).get("scene_index") == 3 and r1["drop_scene"]["source"] == "exact_qa_timings"
-        # YT Shorts with sends=0 must NOT false-trigger SEND_LEAK!
         r_yt = cmd_log(ws, argparse.Namespace(
             episode="ep001", platform="yt", pillar="Receipt / Teardown", hook_type="Hidden Cost Receipt",
             hook="$5.75 latte. 38 cents inside.", views=95_000, hold3s=82.0, viewed_pct=84.0, avg_watch=108.0,
             drop_second=None, sends=0, saves=400, follows=900,
         ))
         assert r_yt["tier"] == "BREAKOUT_WINNER"
-        # Multi-platform log of same episode counts as 1 unique episode in diagnose!
         diag = cmd_diagnose(ws)
         assert diag["episodes_logged"] == 1 and diag["platform_posts_logged"] == 2 and diag["total_views"] == 235_000
-        # Bonferroni + avg_watch regression guard in log-ab
         ab = cmd_log_ab(ws, argparse.Namespace(
             episode="ep001",
             variant=["control:520:70:1.6:82", "v1:550:84:3.0:101", "v2:490:65:1.1:75"],
@@ -1074,11 +1205,11 @@ def self_test() -> None:
         assert cmd_batch(vdir, lint_only=True) == 1
         (vdir / "ep_bad" / "episode_plan.json").write_text(json.dumps({"title": "Clean", "scenes": [{"type": "title", "headline": "Short", "narration": "Crisp line."}]}), encoding="utf-8")
         assert cmd_batch(vdir, lint_only=True) == 0
-    print("[growth-ops v11.0 self-test] OK (platform-native IG/YT/TT + exact cliff mapper + Bonferroni A/B + v11 draft-skeleton & art_prompts.md + unique-episode diagnose)")
+    print("[growth-ops v12.0 self-test] OK (hook-lab 5-family scorer + bimodal --length + dm_keyword + platform-native IG/YT/TT + Bonferroni A/B)")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="0-to-100K in 60 Days Closed-Loop Faceless Growth OS (v11.0).")
+    ap = argparse.ArgumentParser(description="0-to-100K in 60 Days Closed-Loop Faceless Growth OS (v12.0).")
     ap.add_argument("--self-test", action="store_true")
     sub = ap.add_subparsers(dest="cmd")
 
@@ -1102,11 +1233,18 @@ def main() -> int:
     p_out.add_argument("--hook-type", default="Smoking-Gun Clause")
     p_out.add_argument("--frame0-object", default="")
 
+    p_hl = sub.add_parser("hook-lab")
+    p_hl.add_argument("--topic", required=True)
+    p_hl.add_argument("--villain", default="")
+    p_hl.add_argument("--shock-stat", default="")
+    p_hl.add_argument("--plan", type=Path, default=None, help="Optional episode_plan.json to inject top 3 hook_variants[].")
+
     p_sk = sub.add_parser("draft-skeleton")
     p_sk.add_argument("workspace", type=Path)
     p_sk.add_argument("--episode", default=None)
     p_sk.add_argument("--topic", default="")
     p_sk.add_argument("--blueprint", type=int, default=None, choices=list(range(1, 10)))
+    p_sk.add_argument("--length", default="dossier_35s", choices=list(_LENGTH_PROFILES.keys()))
 
     p_log = sub.add_parser("log")
     p_log.add_argument("workspace", type=Path)
@@ -1158,8 +1296,10 @@ def main() -> int:
         cmd_score_topics(args.workspace, args.topics_json)
     elif args.cmd == "add-outlier":
         cmd_add_outlier(args.workspace, args)
+    elif args.cmd == "hook-lab":
+        cmd_hook_lab(args.topic, villain=args.villain, shock_stat=args.shock_stat, plan_json=args.plan)
     elif args.cmd == "draft-skeleton":
-        cmd_draft_skeleton(args.workspace, episode=args.episode, topic=args.topic, blueprint=args.blueprint)
+        cmd_draft_skeleton(args.workspace, episode=args.episode, topic=args.topic, blueprint=args.blueprint, length=args.length)
     elif args.cmd == "log":
         cmd_log(args.workspace, args)
     elif args.cmd == "log-ab":

@@ -123,9 +123,10 @@ def build_critic_packet(out_dir: Path) -> dict:
         "cover_4x5": str(out_dir / "cover_4x5.png") if (out_dir / "cover_4x5.png").exists() else None,
         "story_card": str(out_dir / "story_card.png") if (out_dir / "story_card.png").exists() else None,
         "carousel_slide_01": str(car_slides[0]) if car_slides else None,
+        "carousel_slide_02_resurface": str(car_slides[1]) if len(car_slides) >= 3 else None,
         "carousel_closer": str(car_slides[-1]) if len(car_slides) >= 2 else None,
     }
-    missing = [k for k, v in artifacts.items() if v is None and k not in ("carousel_slide_01", "carousel_closer", "champion_parity")]
+    missing = [k for k, v in artifacts.items() if v is None and k not in ("carousel_slide_01", "carousel_slide_02_resurface", "carousel_closer", "champion_parity")]
 
     assets_dir = Path(__file__).resolve().parent.parent / "assets"
     req_fonts = (
@@ -192,6 +193,7 @@ def build_critic_packet(out_dir: Path) -> dict:
             "frame0_contrast_ratio": m.get("frame0_contrast_ratio"),
             "min_scene_contrast_ratio": m.get("min_scene_contrast_ratio"),
             "min_stage_fill_ratio": m.get("min_stage_fill_ratio"),
+            "min_hero_height_px": m.get("min_hero_height_px"),
         },
         "artifacts": artifacts,
         "automated_findings": findings,
@@ -219,7 +221,7 @@ def append_ledger(out_dir: Path, round_num: int, verdict: str, summary: str, pac
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="The Gauntlet Independent Critic harness (v11.0).")
+    ap = argparse.ArgumentParser(description="The Gauntlet Independent Critic harness (v12.0).")
     ap.add_argument("out_dir", type=Path, help="Rendered episode directory containing qa_report.json")
     ap.add_argument("--log-round", type=int, default=None, help="Optionally append round to gauntlet_ledger.md")
     ap.add_argument("--verdict", default="SHIP", choices=["SHIP", "REVISE"])

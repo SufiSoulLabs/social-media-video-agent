@@ -435,7 +435,12 @@ def render_scene_frame(
             draw.line([(rx, ry), (rx, ry + dy)], fill=theme["accent"], width=3)
         return yy + box_h + 24
 
-    stype = str(sc.get("type", "title")).lower()
+    _pil_alias = {
+        "receipt_tear": "dossier", "thermal_print": "dossier",
+        "map_3d": "map_route", "atlas_orbit": "map_route",
+        "xray_reveal": "title", "anatomy_split": "title",
+    }
+    stype = _pil_alias.get(str(sc.get("type", "title")).lower(), str(sc.get("type", "title")).lower())
 
     if stype in ("title", "hero", "hook_title", "cta_outro", "art"):
         if plate is not None and not has_art:

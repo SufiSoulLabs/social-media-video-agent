@@ -1099,6 +1099,7 @@ def build_music_and_foley_stems(
             "waffle", "map_route", "geo_card", "desk_collage", "statement_shock", "race_counter",
             "exploded_view", "layered_anatomy", "ranking_ladder", "pyramid", "leaderboard",
             "ticker_tape", "redacted_memo", "split_evidence", "spatial_board", "canvas_tour",
+            "map_3d", "atlas_orbit", "receipt_tear", "thermal_print", "xray_reveal", "anatomy_split",
         )):
             add_foley_take("dossier_slide", t0 + 0.04, gain=0.17, pan=0.20, visual_sync=False)
 
@@ -1125,7 +1126,7 @@ def build_music_and_foley_stems(
         if sc.get("xray"):
             _fx_riser_or_scan(foley, t0 + ev["xray_at"], 0.62, 320.0, 640.0, gain=0.08)
 
-        # Archetype-specific tactile recorded Foley choreography (all 31 archetypes)
+        # Archetype-specific tactile recorded Foley choreography (all 34 archetypes)
         if st == "match_cut":
             n_cuts = max(2, min(6, len(sc.get("frames") or sc.get("cards") or ["1", "2", "3", "4"])))
             step_s = meta["dur"] / n_cuts
@@ -1205,6 +1206,23 @@ def build_music_and_foley_stems(
             for li in range(n_ln):
                 add_foley_take("receipt_feed_zip" if li % 2 == 0 else "paper_flip_soft",
                                t0 + 0.18 + li * (meta["dur"] * 0.62 / n_ln), gain=0.19, pan=-0.12 + li * 0.08)
+        elif st in ("map_3d", "atlas_orbit"):
+            n_pins = max(2, min(4, len(sc.get("stops") or sc.get("pins") or [1, 2])))
+            for pi in range(n_pins):
+                add_foley_take("detent_click" if pi == 0 else "mechanical_click",
+                               t0 + 0.18 + pi * 0.34, gain=0.20, pan=-0.22 + pi * 0.22)
+        elif st in ("receipt_tear", "thermal_print"):
+            n_rows = max(2, min(6, len(sc.get("items") or sc.get("rows") or [1, 2, 3])))
+            for ri in range(n_rows):
+                add_foley_take("receipt_feed_zip" if "receipt_feed_zip" in foley_cache else "paper_tick",
+                               t0 + 0.14 + ri * 0.24, gain=0.21, pan=-0.10 + ri * 0.05)
+            tot_t = t0 + 0.14 + n_rows * 0.24 + 0.12
+            add_foley_take("heavy_ink_stamp", tot_t, gain=0.30, pan=0.14)
+            add_phone_body_thump(tot_t + 0.033, gain=0.09)
+        elif st in ("xray_reveal", "anatomy_split"):
+            _fx_riser_or_scan(foley, t0 + 0.18, min(1.1, max(0.55, meta["dur"] * 0.50)), 280.0, 560.0, gain=0.085)
+            add_foley_take("detent_click", t0 + 0.16, gain=0.20, pan=-0.12)
+            add_foley_take("mechanical_click", t0 + min(meta["dur"] - 0.25, max(0.6, meta["dur"] * 0.62)), gain=0.19, pan=0.14)
 
         # Mid-scene custom beats[] Foley sync (ALL beats fire cleanly)
         for b in ev.get("beats", []):
@@ -1709,6 +1727,23 @@ def synthesize_audio(
         srt_lines.extend([str(i), f"{fmt_srt(ch['start'])} --> {fmt_srt(ch['end'])}", ch["text"], ""])
     (out_dir / "captions.srt").write_text("\n".join(srt_lines), encoding="utf-8")
 
+    # 30fps normalized voice-amplitude envelope for speech-reactive brass motes & accent rules
+    vo_env: list[float] = []
+    try:
+        vo_mono, vo_sr = read_wav_mono(vo_wav)
+        n_frames = max(1, int(math.ceil(total * 30)))
+        hop = max(1, int(round(vo_sr / 30.0)))
+        raw_rms = []
+        for fi in range(n_frames):
+            s0 = fi * hop
+            seg = vo_mono[s0 : min(len(vo_mono), s0 + hop)]
+            raw_rms.append(float(np.sqrt(np.mean(seg ** 2))) if len(seg) else 0.0)
+        p95 = float(np.percentile(raw_rms, 95)) if raw_rms else 1.0
+        scale = max(p95, 1e-4)
+        vo_env = [round(min(1.0, max(0.0, v / scale)), 2) for v in raw_rms]
+    except Exception:
+        vo_env = []
+
     return {
         "engine": engine,
         "voice": voice_name,
@@ -1717,6 +1752,7 @@ def synthesize_audio(
         "scenes": scenes_meta,
         "events": events,
         "chunks": chunks,
+        "vo_env": vo_env,
         "asr": asr_info,
         "loudness": measure_loudness(master_wav),
         "integrity": measure_audio_integrity(master_wav, scenes, scenes_meta),

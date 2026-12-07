@@ -170,6 +170,11 @@
     }).join('');
   }
 
+  function step12(t) {
+    const cad = String((STATE && STATE.plan && STATE.plan.motion_cadence) || 'editorial_twos').toLowerCase();
+    return cad === 'smooth' ? t : (Math.floor(Math.max(0, t) * 12) / 12);
+  }
+
   function sceneExitFactor(lt, dur, isLastScene) {
     if (isLastScene || dur < 1.2) return 0;
     const rem = dur - lt;
@@ -178,7 +183,9 @@
   }
 
   function renderRoughHighlightSVG(prog, color = 'rgba(242, 197, 107, 0.54)') {
-    const p = clamp(prog, 0, 1);
+    const cad = String((STATE && STATE.plan && STATE.plan.motion_cadence) || 'editorial_twos').toLowerCase();
+    const rawP = clamp(prog, 0, 1);
+    const p = cad === 'smooth' ? rawP : Math.min(1, Math.floor(rawP * 12) / 12);
     if (p <= 0.02) return '';
     const clipRight = ((1 - p) * 100).toFixed(1);
     return `<svg class="rough-hi-svg" viewBox="0 0 400 44" preserveAspectRatio="none" style="clip-path:inset(0 ${clipRight}% 0 0);">
@@ -208,8 +215,9 @@
     if (!tag) return '';
     const title = typeof tag === 'string' ? tag : (tag.title || tag.label || 'FILE #01');
     const sub = typeof tag === 'object' ? (tag.sub || tag.sublabel || '') : '';
-    const dropP = isInstant ? 1 : spring(lt - 0.05, 195, 16);
-    const swing = Math.cos(lt * 3.1) * Math.exp(-lt * 0.45) * 9.5 + Math.sin(lt * 1.35) * 2.4;
+    const tStepped = step12(lt);
+    const dropP = isInstant ? 1 : spring(tStepped - 0.05, 195, 16);
+    const swing = Math.cos(tStepped * 3.1) * Math.exp(-tStepped * 0.45) * 9.5 + Math.sin(tStepped * 1.35) * 2.4;
     const dy = (1 - Math.min(1.06, dropP)) * -84;
     const posStyle = (typeof tag === 'object' && tag.left != null)
       ? `left:${Number(tag.left)}px;right:auto;`
@@ -307,7 +315,7 @@
       }
     });
     return activeStamps.map(st => {
-      const dt = lt - st.at_s;
+      const dt = step12(lt - st.at_s);
       const sp = spring(dt, 280, 15);
       const scale = 1.38 - 0.38 * Math.min(1.08, sp);
       const dy = (1 - Math.min(1, sp)) * -26;
@@ -322,8 +330,9 @@
     const xrSrc = assets[`xray:${idx}`];
     if (!cutSrc && !artSrc) return '';
 
-    const bob = Math.sin(lt * 2.1) * 4.2;
-    const tilt = Math.sin(Math.floor(lt * 12) * 0.45) * 0.32;
+    const lt12 = step12(lt);
+    const bob = Math.sin(lt12 * 2.1) * 4.2;
+    const tilt = Math.sin(lt12 * 5.4) * 0.36;
     const xrayOn = Boolean(sc.xray || beatXray);
     const xrayStart = beatXray ? Number(beatXray.at_s) : (ev.xray_at ?? meta.dur * 0.34);
     const xrayP = xrayOn ? easeOut((lt - xrayStart) / 0.72) : 0;
@@ -411,16 +420,22 @@
     }
   }
 
-  function renderMotes(lt, dark) {
+  function renderMotes(lt, dark, voAmp = 0) {
     const cv = document.getElementById('motesCanvas');
+    if (!cv) return;
+    if (!dark) {
+      if (cv.style.display !== 'none') cv.style.display = 'none';
+      return;
+    }
+    if (cv.style.display !== 'block') cv.style.display = 'block';
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, 1080, 1920);
-    if (!dark) return;
-    ctx.fillStyle = 'rgba(242, 197, 107, 0.58)';
+    const alpha = clamp(0.52 + voAmp * 0.28, 0.45, 0.85);
+    ctx.fillStyle = `rgba(242, 197, 107, ${alpha.toFixed(2)})`;
     for (const m of MOTES) {
       const px = ((m.x * 900) + lt * m.spd) % 880 + 40;
       const py = ((m.y * 1200) + lt * (m.spd * 0.42) + Math.sin(lt * 1.6 + m.x * 6) * 8) % 1180 + 180;
-      const r = m.r * (0.75 + 0.35 * Math.sin(lt * 2.4 + m.y * 10));
+      const r = m.r * (0.75 + 0.35 * Math.sin(lt * 2.4 + m.y * 10) + voAmp * 0.22);
       ctx.beginPath();
       ctx.arc(px, py, Math.max(0.8, r), 0, Math.PI * 2);
       ctx.fill();
@@ -722,31 +737,6 @@
     const preset = String(payload.plan.preset || 'exhibit_b').toLowerCase();
     root.dataset.preset = preset;
 
-    const grainEl = document.getElementById('bgGrain');
-    if (grainEl && !grainEl.dataset.baked) {
-      const gc = document.createElement('canvas');
-      gc.width = 180; gc.height = 180;
-      const gx = gc.getContext('2d');
-      const imgd = gx.createImageData(180, 180);
-      const d = imgd.data;
-      let seed = 1337;
-      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) - 0.5; };
-      const hFib = Float32Array.from({ length: 180 }, () => rnd() * 14);
-      const vFib = Float32Array.from({ length: 180 }, () => rnd() * 10);
-      for (let y = 0; y < 180; y++) {
-        for (let x = 0; x < 180; x++) {
-          const i = (y * 180 + x) * 4;
-          const v = clamp(128 + rnd() * 28 + hFib[y] + vFib[x], 0, 255);
-          d[i] = d[i + 1] = d[i + 2] = v;
-          d[i + 3] = 24;
-        }
-      }
-      gx.putImageData(imgd, 0, 0);
-      grainEl.style.backgroundImage = `url(${gc.toDataURL('image/png')})`;
-      grainEl.style.backgroundRepeat = 'repeat';
-      grainEl.dataset.baked = '1';
-    }
-
     const toothEl = document.getElementById('printTooth');
     if (toothEl && !toothEl.dataset.baked) {
       const tc = document.createElement('canvas');
@@ -756,11 +746,12 @@
       const td = timg.data;
       const hashT = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
       for (let i = 0; i < td.length; i += 4) {
-        const n = 228 + Math.floor((hashT(i * 0.17 + 9) - 0.5) * 44);
-        td[i] = clamp(n, 0, 255);
-        td[i + 1] = clamp(n - 2, 0, 255);
-        td[i + 2] = clamp(n - 6, 0, 255);
-        td[i + 3] = 255;
+        const h = hashT(i * 0.17 + 9);
+        const darkSpeck = h < 0.5;
+        td[i] = darkSpeck ? 44 : 252;
+        td[i + 1] = darkSpeck ? 38 : 248;
+        td[i + 2] = darkSpeck ? 30 : 238;
+        td[i + 3] = Math.floor(Math.abs(h - 0.5) * 44);
       }
       tx.putImageData(timg, 0, 0);
       toothEl.style.backgroundImage = `url(${tc.toDataURL('image/png')})`;
@@ -883,8 +874,6 @@
       bgPhoto.style.display = 'none';
     }
 
-    const boilStep = Math.floor(frameIdx / 3) % 3;
-    document.getElementById('bgGrain').style.transform = `translate3d(${boilStep * 5}px, ${boilStep * 3}px, 0)`;
     const toothEl = document.getElementById('printTooth');
     if (toothEl) {
       const boil12 = Math.floor(frameIdx / 2.5);
@@ -895,6 +884,9 @@
       const sunShift = Math.sin(frameIdx * 0.015) * 42;
       sunEl.style.transform = `translate3d(${sunShift.toFixed(1)}px, 0, 0)`;
     }
+
+    const voArr = (STATE.audio && Array.isArray(STATE.audio.vo_env)) ? STATE.audio.vo_env : null;
+    const voAmp = (voArr && voArr.length) ? clamp(Number(voArr[Math.min(voArr.length - 1, Math.max(0, frameIdx))] || 0), 0, 1) : 0;
 
     if (!STATE.hideRail) {
       const rawActs = Array.isArray(plan.acts) && plan.acts.length ? plan.acts.slice(0, 4) : null;
@@ -930,7 +922,7 @@
     }
 
     stageEl.innerHTML = window.__EB.buildSceneHTML(idx, sc, meta, lt, ev, plan, STATE.assets, tkey, accent);
-    // Centralized stamp, beat-stamp & ep002 hanging_tag overlays across ALL 31 archetypes
+    // Centralized stamp, beat-stamp & ep002 hanging_tag overlays across ALL 34 archetypes
     const beatStamps = getBeats(ev, 'stamp');
     const centralStamps = renderStampHTML(sc, lt, ev, beatStamps);
     const hangingHtml = sc.hanging_tag ? renderHangingTagHTML(sc.hanging_tag, lt, idx === 0) : '';
@@ -939,6 +931,12 @@
     }
     const fitKey = STATE.mode === 'video' ? `${idx}:${STATE.safeZone}:${centralStamps ? 1 : 0}` : null;
     autoFitStage(fitKey);
+
+    // Subtle speech-reactive micro-pulse on primary editorial accent rule
+    if (voAmp > 0.05) {
+      const ruleEl = stageEl.querySelector('.sc-rule');
+      if (ruleEl) ruleEl.style.opacity = clamp(0.84 + voAmp * 0.16, 0.84, 1.0).toFixed(2);
+    }
 
     // Multi-Keyframe 3-Plane 2.5D Parallax Camera Rig + Living Documentary Breathing Motion
     let zoom = 1.0, panX = 0, panY = 0;
@@ -970,6 +968,11 @@
         prevZ = zoom; prevX = panX; prevY = panY;
       }
 
+      // Cinema Focus Optics: radial focus vignette + subtle shallow DOF on .depth-back during camera_focus zoom
+      const camFocusAmt = clamp((zoom - 1.04) / 0.10, 0, 1);
+      const fvEl = document.getElementById('focusVignette');
+      if (fvEl) fvEl.style.opacity = (camFocusAmt * 0.82).toFixed(3);
+
       // Real 3-Plane 2.5D Parallax across .depth-back / .depth-mid / .depth-front elements
       const pxBase = Math.sin(lt * 0.95 + idx) * 3.2 + panX * 0.18;
       const pyBase = Math.cos(lt * 0.75 + idx) * 2.2 + panY * 0.18;
@@ -978,7 +981,13 @@
         const mult = el.classList.contains('depth-front') ? 1.45 : (el.classList.contains('depth-mid') ? 0.85 : 0.40);
         const curT = el.style.transform || '';
         el.style.transform = `${curT} translate3d(${(pxBase * mult).toFixed(2)}px, ${(pyBase * mult).toFixed(2)}px, 0)`.trim();
+        if (camFocusAmt > 0.08 && el.classList.contains('depth-back')) {
+          el.style.filter = `blur(${(camFocusAmt * 1.8).toFixed(2)}px)`;
+        }
       });
+    } else {
+      const fvEl = document.getElementById('focusVignette');
+      if (fvEl) fvEl.style.opacity = '0';
     }
 
     const bgGrid = document.getElementById('bgGrid');
@@ -1011,7 +1020,7 @@
 
     applyTransition(idx, lt, sc, samePol);
 
-    renderMotes(lt, effDarkHud && !effBgSrc);
+    renderMotes(lt, effDarkHud && !effBgSrc, voAmp);
     if (holdOutgoingVisual || (STATE.mode === 'video' && idx > 0 && trKind === 'object_carry' && lt < trDur)) {
       document.getElementById('captionLine').innerHTML = '';
     } else {
@@ -1093,6 +1102,37 @@
       document.getElementById('carouselCounter').textContent = `01 / ${String(tot).padStart(2, '0')}`;
       // Hide redundant footer SWIPE cue on Slide 01 since the primary CTA pill is right above it
       document.getElementById('carouselCue').innerHTML = '';
+    } else if (kind === 'carousel_resurface') {
+      // Instagram 2026 Slide-2 Resurface Hook: independent scroll-stopper shown when IG re-serves Slide 2 to non-swipers
+      const meta = plan.social_metadata || {};
+      const scenes = plan.scenes || [];
+      const shockSc = scenes.find(s => ['stat', 'big_stat', 'receipt_tear', 'thermal_print', 'dossier', 'receipt'].includes(String(s.type || '').toLowerCase())) || scenes[1] || s0;
+      const shockNum = opts.shock_stat || meta.resurface_stat || (
+        shockSc.value != null ? `${shockSc.prefix || ''}${shockSc.value}${shockSc.suffix || ''}` : (shockSc.total ? shockSc.total.value : '3×')
+      );
+      const shockHl = opts.headline || meta.resurface_headline || shockSc.label || shockSc.title || shockSc.headline || plan.title || 'The number hidden inside the fine print.';
+      const shockSub = opts.subtext || meta.resurface_subtext || shockSc.subtext || 'Most people scroll past slide one without ever seeing what they actually pay for.';
+      const srcNote = shockSc.source_note || '';
+      stageEl.innerHTML = `<div class="sc-wrap">
+        <div class="sc-badge">THE SMOKING GUN</div>
+        <div class="resurface-card">
+          <div style="font-family:'Instrument Serif',serif;font-size:132px;line-height:0.92;color:var(--accent);font-variant-numeric:tabular-nums;">${esc(String(shockNum))}</div>
+          <div class="sc-rule" style="width:190px;margin:18px 0 18px;"></div>
+          <div class="rich-hl" style="font-size:62px;line-height:1.06;">${buildRichHeadlineHTML(shockHl, 1.0, 0.0)}</div>
+          <div class="sc-sub" style="font-size:25px;margin-top:16px;">${esc(shockSub)}</div>
+          ${srcNote ? `<div class="sc-source" style="margin-top:18px;">SOURCE: ${esc(srcNote)}</div>` : ''}
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:12px;align-self:flex-start;margin-top:24px;padding:14px 26px;border-radius:999px;background:var(--ink);color:#F7F3EA;font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:700;letter-spacing:0.12em;">
+          <span>SWIPE FOR FULL PROOF</span> ${iconSVG('arrow_right', 19)}
+        </div>
+      </div>`;
+      const tot = Number(opts.totalSlides || 6);
+      document.getElementById('carouselCounter').textContent = `02 / ${String(tot).padStart(2, '0')}`;
+      const cueEl = document.getElementById('carouselCue');
+      cueEl.style.display = 'inline-flex';
+      cueEl.style.alignItems = 'center';
+      cueEl.style.gap = '8px';
+      cueEl.innerHTML = `SWIPE ${iconSVG('arrow_right', 18)}`;
     } else if (kind === 'carousel_closer') {
       const handle = String(plan.brand_handle || '@EXHIBITB').toUpperCase();
       const meta = plan.social_metadata || {};
@@ -1100,14 +1140,24 @@
       const rawPersona = String(meta.carousel_cta || meta.send_persona || 'Send this dossier to someone who pays this every week.');
       const dmMatch = rawPersona.match(/DM:\s*['"]?(.+?)['"]?\s*$/i);
       const persona = dmMatch ? `Forward with one line: “${dmMatch[1]}”` : rawPersona;
+      const dmKeyword = String(opts.dm_keyword || meta.dm_keyword || '').trim().toUpperCase();
+      const dmMagnet = String(opts.dm_lead_magnet || meta.dm_lead_magnet || 'We will DM you the full verified breakdown & checklist.');
       stageEl.innerHTML = `<div class="sc-wrap carousel-closer-card">
         <div class="sc-badge">KEY TAKEAWAY</div>
-        <div class="rich-hl" style="font-size:82px;line-height:1.02;">${buildRichHeadlineHTML('Save the *receipt*.', 1.0, 0.0)}<br/>Send it to one friend.</div>
+        <div class="rich-hl" style="font-size:78px;line-height:1.02;">${buildRichHeadlineHTML('Save the *receipt*.', 1.0, 0.0)}<br/>Send it to one friend.</div>
         <div class="closer-action-box">
           <div style="font-family:'IBM Plex Mono',monospace;font-size:17px;letter-spacing:0.11em;color:var(--accent);margin-bottom:10px;">JOIN THE DISCUSSION</div>
-          <div style="font-family:var(--display-font);font-size:42px;line-height:1.12;color:var(--ink);">${esc(takeaway)}</div>
-          <div style="font-size:22px;color:var(--muted);margin-top:14px;line-height:1.38;">${esc(persona)}</div>
+          <div style="font-family:var(--display-font);font-size:40px;line-height:1.12;color:var(--ink);">${esc(takeaway)}</div>
+          <div style="font-size:21px;color:var(--muted);margin-top:12px;line-height:1.38;">${esc(persona)}</div>
         </div>
+        ${dmKeyword ? `
+          <div class="dm-keyword-box">
+            <div style="min-width:0;">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:0.12em;color:#F2C56B;margin-bottom:4px;">INSTANT DM CHECKLIST</div>
+              <div style="font-family:'Inter',sans-serif;font-size:20px;line-height:1.28;color:#F7F3EA;">${esc(dmMagnet)}</div>
+            </div>
+            <div class="dm-keyword-pill">COMMENT "${esc(dmKeyword)}"</div>
+          </div>` : ''}
         <div style="display:flex;align-items:center;gap:18px;margin-top:8px;">
           <div style="padding:14px 26px;border-radius:14px;background:var(--accent);color:var(--accent-fg);font-family:'IBM Plex Mono',monospace;font-size:20px;font-weight:700;letter-spacing:0.1em;">FOLLOW ${esc(handle)}</div>
           <div style="font-family:'IBM Plex Mono',monospace;font-size:18px;color:var(--muted);letter-spacing:0.08em;">NEW DOSSIER DAILY</div>
@@ -1119,7 +1169,7 @@
       cueEl.style.display = 'inline-flex';
       cueEl.style.alignItems = 'center';
       cueEl.style.gap = '8px';
-      cueEl.innerHTML = `SAVE &amp; FOLLOW ${iconSVG('check', 18)}`;
+      cueEl.innerHTML = dmKeyword ? `COMMENT "${esc(dmKeyword)}" ${iconSVG('check', 18)}` : `SAVE &amp; FOLLOW ${iconSVG('check', 18)}`;
     } else if (kind === 'story_card') {
       const headline = plan.cover_title || s0.headline || s0.title || plan.title || '';
       const kicker = dedupKicker(plan.cover_kicker, s0.kicker || 'NEW DOSSIER');
@@ -1142,7 +1192,7 @@
       </div>`;
     }
     autoFitStage();
-    renderMotes(1.2, darkHud && !bgSrc);
+    renderMotes(1.2, darkHud && !bgSrc, 0);
     return { ok: true, kind };
   };
 
@@ -1186,6 +1236,7 @@
     const stageRect = stageEl.getBoundingClientRect();
     const wrap = stageEl.firstElementChild;
     let stageFillRatio = 0.65;
+    let heroHeightPx = 320;
     if (wrap) {
       const wrapRect = wrap.getBoundingClientRect();
       const vOver = Math.round(wrapRect.bottom - (stageRect.bottom + 8));
@@ -1198,12 +1249,13 @@
         maxStageOverflow = Math.max(maxStageOverflow, hOver);
         violations.push(`stageContent:right+${hOver}px`);
       }
-      // Measure real visual vertical fill of children inside centered wrap
+      // Measure real visual vertical fill & focal hero height of children inside centered wrap
       const kids = Array.from(wrap.children).filter(el => !el.classList.contains('rubber-stamp') && !el.classList.contains('hanging-tag-wrap') && el.getBoundingClientRect().height > 2);
       if (kids.length) {
         const minTop = Math.min(...kids.map(k => k.getBoundingClientRect().top));
         const maxBot = Math.max(...kids.map(k => k.getBoundingClientRect().bottom));
         stageFillRatio = Number(clamp((maxBot - minTop) / Math.max(1, stageRect.height), 0, 1).toFixed(2));
+        heroHeightPx = Math.round(Math.max(...kids.map(k => k.getBoundingClientRect().height)));
         kids.forEach(k => {
           const kr = k.getBoundingClientRect();
           if (kr.bottom > 840 && kr.right > 812) {
@@ -1257,10 +1309,10 @@
     contrastEls.forEach((el, ci) => {
       const hcs = getComputedStyle(el);
       if (hcs.display === 'none' || hcs.visibility === 'hidden') return;
-      const inCard = Boolean(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof, .sb-node'));
+      const cardAncestor = el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof, .sb-node, .resurface-card, .printer-paper');
       const localBg = (hcs.backgroundColor && hcs.backgroundColor !== 'rgba(0, 0, 0, 0)')
         ? hcs.backgroundColor
-        : (inCard && surfaceBg ? getComputedStyle(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof, .sb-node')).backgroundColor : rootBg);
+        : (cardAncestor && surfaceBg ? getComputedStyle(cardAncestor).backgroundColor : rootBg);
       const ratio = computeContrastRatio(hcs.color, localBg);
       if (ci === 0) contrastRatio = ratio;
       minContrast = Math.min(minContrast, ratio);
@@ -1279,12 +1331,13 @@
       contrast_ratio: contrastRatio,
       min_contrast_ratio: Number(minContrast.toFixed(2)),
       stage_fill_ratio: stageFillRatio,
+      hero_height_px: heroHeightPx,
       violations,
     };
   };
 
   window.__EB = {
-    clamp, easeOut, easeInOut, spring, esc, iconSVG,
+    clamp, easeOut, easeInOut, spring, step12, esc, iconSVG,
     resolveThemeKey, isDarkTheme, getAccentColor, getAnnotationStyle,
     getBeats, getActiveBeats,
     buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
