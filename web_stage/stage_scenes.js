@@ -1,44 +1,51 @@
-/* Exhibit B Apex Studio v10.0 — All 30 Broadcast Archetype Renderers + Multi-Beat Choreography */
+/* Exhibit B Apex Studio v11.0 — All 31 Broadcast Archetype Renderers + Track-Matte Choreography */
 (() => {
   'use strict';
 
   const EB = window.__EB;
   const {
-    clamp, easeOut, spring, esc, iconSVG, isDarkTheme, getAnnotationStyle,
-    getBeats, buildRichHeadlineHTML, renderKickerHTML,
+    clamp, easeOut, easeInOut, spring, esc, iconSVG, isDarkTheme, getAnnotationStyle,
+    getBeats, buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
+    renderRoughHighlightSVG, renderCurvedArrowSVG, renderKickerHTML,
     renderCalloutPinSVG, renderArtStageHTML,
   } = EB;
 
   EB.buildSceneHTML = function buildSceneHTML(idx, sc, meta, lt, ev, plan, assets, tkey, accent) {
     const stype = String(sc.type || 'title').toLowerCase();
+    const isLast = idx >= ((plan.scenes || []).length - 1);
     const vt = lt + (idx === 0 ? 0.24 : 0);
     const e1 = spring(vt), e2 = spring(vt - 0.11), e3 = spring(vt - 0.22);
-    const yIn = (1 - e1) * 20;
+    const exF = sceneExitFactor(lt, meta.dur, isLast);
+    const yIn = (1 - e1) * 20 - exF * 14;
+    const exitOp = (1 - exF * 0.28).toFixed(3);
 
-    // Multi-beat choreography arrays (stamps are rendered centrally in stage_core.js for all 30 archetypes!)
+    // Multi-beat choreography arrays (stamps & hanging_tag are rendered centrally in stage_core.js for all 31 archetypes!)
     const beatXray = getBeats(ev, 'xray')[0] || null;
     const beatPins = getBeats(ev, 'callout');
     const beatCircle = getBeats(ev, 'circle')[0] || null;
     const beatStrike = getBeats(ev, 'strike')[0] || null;
     const beatUnderline = getBeats(ev, 'underline')[0] || null;
 
-    // 1. TITLE / HERO / ART
+    // 1. TITLE / HERO / ART (Track-Matte Line Reveals + Staggered Multi-Property Choreography)
     if (['title', 'hero', 'hook_title', 'cta_outro', 'art'].includes(stype)) {
       const hasBg = Boolean(assets[`bg:${idx}`]);
       const hasArt = Boolean(assets[`cutout:${idx}`] || assets[`art:${idx}`]);
       const headline = sc.headline || sc.quote || sc.title || plan.title || '';
-      const hlSize = hasArt ? (headline.length > 42 ? 64 : 74) : (headline.length < 44 ? 88 : 74);
+      const hlSize = hasArt ? (headline.length > 42 ? 64 : 76) : (headline.length < 44 ? 92 : 76);
       const wrapCls = (hasBg && !hasArt) ? 'sc-wrap sc-top-align' : 'sc-wrap';
       const topStyle = (hasBg && !hasArt) ? 'padding-top:34px;' : '';
       const hiDelay = beatCircle ? beatCircle.at_s : (beatStrike ? beatStrike.at_s : ev.hi_delay);
       const useUnderline = Boolean(sc.underline || beatUnderline);
       const uProg = easeOut(((beatUnderline ? lt : vt) - (beatUnderline ? beatUnderline.at_s : 0.20)) / 0.42);
+      const subP = idx === 0 ? 1 : spring(vt - 0.24, 200, 19);
 
-      return `<div class="${wrapCls}" style="${topStyle}transform:translate3d(0,${yIn.toFixed(2)}px,0);">
+      return `<div class="${wrapCls}" style="${topStyle}transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
         ${renderKickerHTML(sc)}
         ${hasArt ? renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, 456, beatXray, beatPins) : ''}
         <div class="rich-hl" style="font-size:${hlSize}px;">
-          ${buildRichHeadlineHTML(headline, vt, hiDelay, {
+          ${buildTrackMatteLinesHTML(headline, vt, hiDelay, {
+            instant: idx === 0,
+            maxLineChars: hlSize >= 86 ? 21 : 27,
             strike: Boolean(sc.strike || (beatStrike && lt >= beatStrike.at_s)),
             circle: String(sc.annotate || '').toLowerCase() === 'circle' || Boolean(beatCircle && lt >= beatCircle.at_s),
             annotationStyle: getAnnotationStyle(sc),
@@ -49,7 +56,7 @@
             <path d="M 2 12 Q 210 4 418 12" fill="none" stroke="${accent}" stroke-width="6" stroke-linecap="round"
                   stroke-dasharray="430" stroke-dashoffset="${(430 * (1 - uProg)).toFixed(1)}" />
           </svg>` : `<div class="sc-rule" style="width:${Math.round(200 * uProg)}px;"></div>`}
-        ${sc.subtext ? `<div class="sc-sub">${esc(sc.subtext)}</div>` : ''}
+        ${sc.subtext ? `<div class="sc-sub" style="opacity:${clamp(subP * 1.5, 0, 1).toFixed(2)};transform:translate3d(0,${((1 - Math.min(1, subP)) * 12).toFixed(1)}px,0);">${esc(sc.subtext)}</div>` : ''}
       </div>`;
     }
 
@@ -75,14 +82,14 @@
       const off = circ * (1 - (pct / 100) * ringP);
       const breakdown = (sc.breakdown || []).slice(0, 3);
 
-      return `<div class="sc-wrap" style="padding-top:${hasArt ? 4 : 26}px;transform:translate3d(0,${yIn.toFixed(2)}px,0);">
+      return `<div class="sc-wrap" style="padding-top:${hasArt ? 4 : 26}px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
         ${renderKickerHTML(sc)}
         ${hasArt ? renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, 286, beatXray, beatPins) : ''}
         <div class="arch-card depth-mid" style="padding:32px 36px 28px;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;">
             <div style="font-family:'Instrument Serif',serif;font-size:${numSize}px;line-height:0.95;color:var(--accent);font-variant-numeric:tabular-nums;">${esc(numStr)}</div>
             ${sc.delta ? `
-              <div style="padding:10px 20px;border-radius:999px;background:var(--alt);border:2px solid var(--accent);font-family:'IBM Plex Mono',monospace;font-size:19px;font-weight:700;letter-spacing:0.1em;color:var(--accent);white-space:nowrap;margin-top:12px;">${esc(sc.delta)}</div>` : `
+              <div style="padding:9px 18px;border-radius:var(--card-radius);background:var(--alt);border:1.5px solid var(--accent);font-family:'IBM Plex Mono',monospace;font-size:19px;font-weight:700;letter-spacing:0.12em;color:var(--accent);white-space:nowrap;margin-top:12px;">${esc(sc.delta)}</div>` : `
               <svg width="152" height="152" viewBox="0 0 156 156" style="flex-shrink:0;">
                 <circle cx="78" cy="78" r="66" fill="none" stroke="var(--alt)" stroke-width="14" />
                 <circle cx="78" cy="78" r="66" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round"
@@ -93,11 +100,14 @@
           <div style="font-family:'Instrument Serif',serif;font-size:44px;line-height:1.1;color:var(--ink);">${esc(sc.label || '')}</div>
           ${sc.subtext ? `<div class="sc-sub" style="font-size:23px;margin-top:10px;">${esc(sc.subtext)}</div>` : ''}
           ${breakdown.length ? `
-            <div style="display:grid;grid-template-columns:repeat(${breakdown.length},1fr);gap:16px;margin-top:24px;padding-top:18px;border-top:2px solid var(--border);">
-              ${breakdown.map(b => `<div>
-                <div style="font-family:'Instrument Serif',serif;font-size:38px;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums;">${esc(b.value)}</div>
-                <div style="font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:0.09em;color:var(--muted);margin-top:4px;text-transform:uppercase;">${esc(b.label)}</div>
-              </div>`).join('')}
+            <div style="display:grid;grid-template-columns:repeat(${breakdown.length},1fr);gap:16px;margin-top:24px;padding-top:18px;border-top:1px solid var(--border);">
+              ${breakdown.map((b, bi) => {
+                const bp = idx === 0 ? 1 : spring(vt - 0.18 - bi * 0.10, 200, 19);
+                return `<div style="opacity:${clamp(bp * 1.6, 0, 1).toFixed(2)};transform:translate3d(0,${((1 - Math.min(1, bp)) * 12).toFixed(1)}px,0);">
+                  <div style="font-family:'Instrument Serif',serif;font-size:38px;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums;">${esc(b.value)}</div>
+                  <div style="font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;letter-spacing:0.09em;color:var(--muted);margin-top:4px;text-transform:uppercase;">${esc(b.label)}</div>
+                </div>`;
+              }).join('')}
             </div>` : ''}
         </div>
       </div>`;
@@ -517,17 +527,17 @@
         prevX1 = bx1;
         const disp = c.st.display ?? (c.kind === 'sub' ? `-${pre}${Math.abs(c.rawV)}${suf}` : `${pre}${c.rawV}${suf}`);
         return `${conn}
-          ${Math.abs(yLo - curHi) >= 2 ? `<rect x="${bx0.toFixed(1)}" y="${curHi.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yLo - curHi).toFixed(1)}" rx="8" fill="${fill}" />` : ''}
+          ${Math.abs(yLo - curHi) >= 2 ? `<rect x="${bx0.toFixed(1)}" y="${curHi.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yLo - curHi).toFixed(1)}" rx="2" fill="${fill}" />` : ''}
           ${bp > 0.40 ? `<text x="${(bx0 + barW / 2).toFixed(1)}" y="${Math.max(24, curHi - 12).toFixed(1)}" text-anchor="middle" fill="${isHi ? accent : 'var(--ink)'}" font-family="IBM Plex Mono" font-size="18" font-weight="700">${esc(disp)}</text>` : ''}
           <text x="${(bx0 + barW / 2).toFixed(1)}" y="${baseY + 28}" text-anchor="middle" fill="var(--muted)" font-family="Inter" font-size="17" font-weight="600">${esc(c.st.label)}</text>`;
       }).join('');
 
-      return `<div class="sc-wrap" style="transform:translate3d(0,${yIn.toFixed(2)}px,0);">
+      return `<div class="sc-wrap" style="transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
         ${renderKickerHTML(sc)}
         ${sc.title ? `<div class="sc-title" style="font-size:60px;">${esc(sc.title)}</div>` : ''}
         <div class="arch-card depth-mid" style="padding:18px 22px;">
           <svg viewBox="0 0 ${Ww} ${Hw}" style="width:100%;height:auto;display:block;">
-            <line x1="${pl}" y1="${baseY}" x2="${pl + pw}" y2="${baseY}" stroke="var(--border)" stroke-width="2.5" />
+            <line x1="${pl}" y1="${baseY}" x2="${pl + pw}" y2="${baseY}" stroke="var(--border)" stroke-width="2" />
             ${barsSVG}
           </svg>
         </div>
@@ -535,28 +545,31 @@
       </div>`;
     }
 
-    // 14. DOCUMENT_ZOOM / EVIDENCE
+    // 14. DOCUMENT_ZOOM / EVIDENCE (Optical Focus Pull + Organic Physical Rough-Ink SVG Marker Behind Text)
     if (stype === 'document_zoom' || stype === 'evidence') {
-      const zoomP = spring(lt - 0.18, 210, 18);
-      const hiP = easeOut((lt - ev.hi_delay) / 0.52);
+      const focusBlur = idx === 0 ? 0 : Math.max(0, 2.6 * (1 - easeOut(lt / 0.20)));
+      const zoomP = spring(lt - 0.16, 210, 18);
+      const hiStart = Math.max(0.22, Number(ev.hi_delay || 0.28));
+      const hiP = easeOut((lt - hiStart) / 0.56);
+      const markerCol = isDarkTheme(tkey, false) ? 'rgba(242, 197, 107, 0.34)' : 'rgba(242, 197, 107, 0.54)';
       const beforeTxt = sc.context_before || 'Notwithstanding any prior notice or promotional offer, standard recurring terms apply automatically upon renewal unless cancelled in writing.';
       const afterTxt = sc.context_after || 'Subscriber waives consolidated dispute claims and agrees to revised schedule rates effective on the next billing cycle.';
-      return `<div class="sc-wrap" style="transform:translate3d(0,${yIn.toFixed(2)}px,0);">
+      return `<div class="sc-wrap" style="transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
         ${renderKickerHTML(sc)}
         ${sc.title ? `<div class="sc-title" style="font-size:60px;">${esc(sc.title)}</div>` : ''}
-        <div class="arch-card depth-mid" style="padding:26px 32px 28px;overflow:visible;">
-          <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:16px;letter-spacing:0.1em;color:var(--muted);padding-bottom:14px;border-bottom:2px solid var(--border);margin-bottom:18px;">
+        <div class="arch-card depth-mid" style="padding:26px 32px 28px;overflow:visible;${focusBlur > 0.08 ? `filter:blur(${focusBlur.toFixed(2)}px);` : ''}">
+          <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;letter-spacing:0.12em;color:var(--muted);padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:18px;">
             <span>${esc(sc.doc_header || 'FILING EXCERPT // SECTION 4.2')}</span>
             <span>${esc(sc.doc_date || 'PUBLIC RECORD')}</span>
           </div>
-          <div style="font-size:21px;line-height:1.44;color:var(--muted);opacity:0.82;margin-bottom:18px;">${esc(beforeTxt)}</div>
-          <div style="position:relative;background:var(--surface);border:3.5px solid var(--accent);border-radius:16px;padding:24px 28px;box-shadow:var(--shadow-lifted);transform:translateY(${(-zoomP * 6).toFixed(1)}px) scale(${(0.98 + zoomP * 0.032).toFixed(3)});">
-            ${sc.callout && zoomP > 0.40 ? `<div style="position:absolute;right:18px;top:-19px;padding:6px 14px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-family:'IBM Plex Mono',monospace;font-size:16px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">${esc(sc.callout)}</div>` : ''}
-            <div style="font-family:'Newsreader',serif;font-size:34px;font-weight:500;line-height:1.22;color:var(--ink);">
-              <span style="background:linear-gradient(to right,var(--hi-marker) ${(hiP * 100).toFixed(0)}%,transparent ${(hiP * 100).toFixed(0)}%);border-radius:6px;padding:2px 4px;">${esc(sc.clause || sc.quote || '')}</span>
+          <div style="font-size:21px;line-height:1.44;color:var(--muted);opacity:0.78;margin-bottom:18px;">${esc(beforeTxt)}</div>
+          <div style="position:relative;background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--accent);border-radius:var(--card-radius);padding:24px 28px;box-shadow:var(--shadow-lifted);transform:translateY(${(-zoomP * 6).toFixed(1)}px) scale(${(0.98 + zoomP * 0.030).toFixed(3)});">
+            ${sc.callout && zoomP > 0.40 ? `<div style="position:absolute;right:18px;top:-18px;padding:5px 14px;border-radius:var(--card-radius);background:var(--accent);color:var(--accent-fg);font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">${esc(sc.callout)}</div>` : ''}
+            <div style="font-family:'Newsreader',Georgia,serif;font-size:34px;font-weight:600;line-height:1.26;color:var(--ink);">
+              <span class="rough-hi-wrap">${renderRoughHighlightSVG(hiP, markerCol)}${esc(sc.clause || sc.quote || '')}</span>
             </div>
           </div>
-          <div style="font-size:21px;line-height:1.44;color:var(--muted);opacity:0.78;margin-top:20px;">${esc(afterTxt)}</div>
+          <div style="font-size:21px;line-height:1.44;color:var(--muted);opacity:0.74;margin-top:20px;">${esc(afterTxt)}</div>
         </div>
         ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
       </div>`;
@@ -1138,10 +1151,105 @@
       </div>`;
     }
 
+    // 31. SPATIAL_BOARD / CANVAS_TOUR (Continuous 2.1x Drafting-Table World + Keyframed Camera Rig)
+    if (stype === 'spatial_board' || stype === 'canvas_tour') {
+      const rawNodes = (sc.nodes || sc.clues || sc.steps || []).slice(0, 4);
+      const fallbackNodes = [
+        { tag: 'CLUE 01', title: 'Sticker Price', value: '$149', desc: 'Displayed at checkout' },
+        { tag: 'CLUE 02', title: 'Hidden Line', value: '+$52', desc: 'Added after card entry' },
+        { tag: 'VERDICT', title: 'True Total', value: '$201', desc: '+34.9% effective markup', highlight: true },
+      ];
+      const nodes = rawNodes.length >= 2 ? rawNodes : fallbackNodes;
+      const layoutPresets = [
+        { x: 110, y: 110, rot: -1.2 },
+        { x: 640, y: 310, rot: 1.0 },
+        { x: 1120, y: 130, rot: -0.9 },
+        { x: 620, y: 580, rot: 0.8 },
+      ];
+      const placed = nodes.map((nd, ni) => {
+        const lp = layoutPresets[ni % layoutPresets.length];
+        return {
+          ...nd,
+          x: Number(nd.x ?? lp.x),
+          y: Number(nd.y ?? lp.y),
+          rot: Number(nd.rot ?? lp.rot),
+          cx: Number(nd.x ?? lp.x) + 220,
+          cy: Number(nd.y ?? lp.y) + 120,
+          imgSrc: assets[`desk:${idx}:${ni}`] || '',
+        };
+      });
+
+      // Keyframed continuous camera timeline: Node 0 -> Node 1 -> ... -> Final Pull-Back Reveal
+      const nStops = placed.length + 1;
+      const segDur = Math.max(0.55, meta.dur / nStops);
+      const rawSeg = clamp(lt / segDur, 0, nStops - 0.001);
+      const sIdx = Math.min(nStops - 1, Math.floor(rawSeg));
+      const segFrac = rawSeg - sIdx;
+      const moveP = easeInOut(clamp((segFrac - 0.14) / 0.42, 0, 1));
+
+      const camStops = placed.map(p => ({ fx: p.cx, fy: p.cy + 16, z: 1.24 }));
+      const minX = Math.min(...placed.map(p => p.x));
+      const maxX = Math.max(...placed.map(p => p.x + 440));
+      const minY = Math.min(...placed.map(p => p.y));
+      const maxY = Math.max(...placed.map(p => p.y + 260));
+      const spanW = Math.max(820, maxX - minX + 120);
+      const spanH = Math.max(540, maxY - minY + 120);
+      const overviewZ = clamp(Math.min(780 / spanW, 700 / spanH), 0.48, 0.82);
+      camStops.push({ fx: (minX + maxX) / 2, fy: (minY + maxY) / 2, z: overviewZ });
+
+      const fromCam = camStops[Math.max(0, sIdx - 1)];
+      const toCam = camStops[sIdx];
+      const useInterp = sIdx > 0;
+      const fx = useInterp ? fromCam.fx + (toCam.fx - fromCam.fx) * moveP : toCam.fx;
+      const fy = useInterp ? fromCam.fy + (toCam.fy - fromCam.fy) * moveP : toCam.fy;
+      const cz = useInterp ? fromCam.z + (toCam.z - fromCam.z) * moveP : toCam.z;
+
+      const vpW = 824, vpH = 760;
+      const tx = (vpW / 2) - fx * cz;
+      const ty = (vpH / 2) - fy * cz;
+      const isOverview = sIdx === placed.length;
+
+      // Animated dashed crimson/brass causal strings connecting evidence pins
+      const stringsSVG = placed.slice(0, -1).map((a, i) => {
+        const b = placed[i + 1];
+        const mx = (a.cx + b.cx) / 2;
+        const my = (a.cy + b.cy) / 2 - 58;
+        const lineP = clamp((lt - (i + 0.45) * segDur) / (segDur * 0.48), 0, 1);
+        const dash = 900;
+        return `<path d="M ${a.cx} ${a.y + 4} Q ${mx} ${my} ${b.cx} ${b.y + 4}" fill="none" stroke="${accent}" stroke-width="4.5" stroke-dasharray="14 9" stroke-dashoffset="${(dash * (1 - lineP)).toFixed(1)}" opacity="${lineP > 0.02 ? '0.92' : '0'}" />`;
+      }).join('');
+
+      return `<div class="sc-wrap" style="padding-top:4px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+        ${renderKickerHTML(sc)}
+        ${sc.title ? `<div class="sc-title" style="font-size:52px;margin-bottom:12px;">${esc(sc.title)}</div>` : ''}
+        <div class="spatial-board-viewport depth-mid">
+          <div class="spatial-board-world" style="transform:translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${cz.toFixed(4)});">
+            <svg viewBox="0 0 1680 980" style="position:absolute;inset:0;width:1680px;height:980px;pointer-events:none;overflow:visible;">
+              ${stringsSVG}
+            </svg>
+            ${placed.map((nd, ni) => {
+              const isAct = isOverview || ni === sIdx;
+              const isDim = !isOverview && ni > sIdx;
+              const hi = Boolean(nd.highlight);
+              return `<div class="sb-node ${isAct ? 'active-focus' : ''} ${isDim ? 'dim-bg' : ''}" style="left:${nd.x}px;top:${nd.y}px;transform:rotate(${nd.rot}deg);${hi ? 'border-top-color:var(--accent);' : ''}">
+                <div class="sb-pin"></div>
+                ${nd.tag ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.14em;color:${hi ? 'var(--accent)' : 'var(--ochre)'};text-transform:uppercase;margin-bottom:6px;">${esc(nd.tag)}</div>` : ''}
+                ${nd.imgSrc ? `<div style="width:100%;height:150px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${nd.imgSrc}" style="max-width:100%;max-height:146px;object-fit:contain;" /></div>` : ''}
+                ${nd.value ? `<div style="font-family:'Instrument Serif',serif;font-size:66px;line-height:0.96;color:${hi ? 'var(--accent)' : 'var(--ink)'};margin-bottom:4px;">${esc(nd.value)}</div>` : ''}
+                <div style="font-family:'Instrument Serif',serif;font-size:34px;line-height:1.08;color:var(--ink);">${esc(nd.title || '')}</div>
+                ${nd.desc ? `<div style="font-family:'Inter',sans-serif;font-size:19px;line-height:1.3;color:var(--muted);margin-top:6px;">${esc(nd.desc)}</div>` : ''}
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
+      </div>`;
+    }
+
     // 20. STEPS / TIMELINE (Default fallback)
     const items = (sc.steps || sc.milestones || []).slice(0, 4);
     const active = items.length ? Math.min(items.length - 1, Math.floor((lt / Math.max(meta.dur, 0.1)) * items.length)) : 0;
-    return `<div class="sc-wrap" style="padding-top:8px;transform:translate3d(0,${yIn.toFixed(2)}px,0);">
+    return `<div class="sc-wrap" style="padding-top:8px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
       ${renderKickerHTML(sc)}
       ${sc.title ? `<div class="sc-title" style="font-size:60px;">${esc(sc.title)}</div>` : ''}
       <div style="position:relative;display:flex;flex-direction:column;gap:16px;">
@@ -1149,8 +1257,8 @@
           const se = spring(lt - 0.08 - i * 0.13);
           const act = i === active;
           const num = String(st.num || st.year || String(i + 1).padStart(2, '0'));
-          return `<div class="depth-mid" style="display:flex;align-items:center;gap:22px;background:${act ? 'var(--surface)' : 'var(--alt)'};border:${act ? '3px solid var(--accent)' : '1.5px solid var(--border)'};border-radius:20px;padding:${items.length <= 3 ? '20px 26px' : '15px 22px'};box-shadow:${act ? 'var(--shadow-soft)' : 'none'};transform:translateY(${((1 - se) * 16).toFixed(1)}px);">
-            <div style="width:72px;height:72px;border-radius:16px;background:${act ? 'var(--accent)' : 'var(--surface)'};border:2px solid ${act ? 'var(--accent)' : 'var(--border)'};color:${act ? 'var(--accent-fg)' : 'var(--muted)'};display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:${num.length > 2 ? 20 : 26}px;font-weight:700;flex-shrink:0;">${esc(num)}</div>
+          return `<div class="depth-mid" style="display:flex;align-items:center;gap:22px;background:${act ? 'var(--surface)' : 'var(--alt)'};border:1px solid ${act ? 'var(--border)' : 'var(--border)'};border-left:${act ? '4px solid var(--accent)' : '1px solid var(--border)'};border-radius:var(--card-radius);padding:${items.length <= 3 ? '20px 26px' : '15px 22px'};box-shadow:${act ? 'var(--shadow-soft)' : 'none'};transform:translateY(${((1 - se) * 16).toFixed(1)}px);">
+            <div style="width:72px;height:72px;border-radius:var(--card-radius);background:${act ? 'var(--accent)' : 'var(--surface)'};border:1px solid ${act ? 'var(--accent)' : 'var(--border)'};color:${act ? 'var(--accent-fg)' : 'var(--muted)'};display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:${num.length > 2 ? 20 : 26}px;font-weight:700;flex-shrink:0;">${esc(num)}</div>
             <div style="min-width:0;">
               <div style="font-family:'Instrument Serif',serif;font-size:${items.length <= 3 ? 38 : 34}px;line-height:1.08;color:${act ? 'var(--ink)' : 'var(--muted)'};">${esc(st.title || '')}</div>
               ${st.desc ? `<div style="font-size:21px;line-height:1.3;color:var(--muted);margin-top:4px;">${esc(st.desc)}</div>` : ''}

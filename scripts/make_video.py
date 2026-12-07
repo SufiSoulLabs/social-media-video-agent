@@ -119,7 +119,7 @@ def run_doctor() -> int:
     failed = [c for c in checks if not c[1]]
     report = {
         "healthy": len(failed) == 0,
-        "version": "v10.0",
+        "version": "v11.0",
         "passed": len(checks) - len(failed),
         "total": len(checks),
         "web_renderer_binary": web_detail if web_ok else None,
@@ -176,7 +176,20 @@ from visual_engine import (
 from web_renderer import is_web_renderer_available, render_hook_variant_web, render_web_episode
 
 
-def _prepare_visual_assets(plan: dict) -> tuple[dict, dict, dict, dict, dict, dict, dict]:
+def _resolve_asset_path(raw: str | None, plan_dir: Path | None) -> Path | None:
+    if not raw:
+        return None
+    p = Path(str(raw))
+    if p.exists():
+        return p
+    if plan_dir is not None and not p.is_absolute():
+        cand = plan_dir / p
+        if cand.exists():
+            return cand
+    return None
+
+
+def _prepare_visual_assets(plan: dict, plan_dir: Path | None = None) -> tuple[dict, dict, dict, dict, dict, dict, dict]:
     default_tkey = str(plan.get("theme", "paper"))
     preset = plan.get("preset")
     used_keys = {default_tkey, *(str(sc.get("theme") or default_tkey) for sc in plan["scenes"])}
@@ -185,23 +198,29 @@ def _prepare_visual_assets(plan: dict) -> tuple[dict, dict, dict, dict, dict, di
 
     bg_plates, art_plates, cutout_plates, art_videos, extra_plates = {}, {}, {}, {}, {}
     for i, sc in enumerate(plan["scenes"]):
-        if sc.get("bg_image") and Path(sc["bg_image"]).exists():
-            bg_plates[i] = load_cover_plate(sc["bg_image"], int(W * 1.08), int(H * 1.08), gradient_scrim=True)
-        if sc.get("cutout_image") and Path(sc["cutout_image"]).exists():
-            cutout_plates[i] = load_cutout_plate(sc["cutout_image"], 760, 460)
-        elif sc.get("art_image") and Path(sc["art_image"]).exists():
+        bg_p = _resolve_asset_path(sc.get("bg_image"), plan_dir)
+        if bg_p:
+            bg_plates[i] = load_cover_plate(str(bg_p), int(W * 1.08), int(H * 1.08), gradient_scrim=True)
+        cut_p = _resolve_asset_path(sc.get("cutout_image"), plan_dir)
+        art_p = _resolve_asset_path(sc.get("art_image"), plan_dir)
+        if cut_p:
+            cutout_plates[i] = load_cutout_plate(str(cut_p), 760, 460)
+        elif art_p:
             if sc.get("cutout") or str(sc.get("type", "")).lower() in ("exploded_view", "layered_anatomy", "split_evidence", "object_proof"):
-                cutout_plates[i] = load_cutout_plate(sc["art_image"], 760, 460)
+                cutout_plates[i] = load_cutout_plate(str(art_p), 760, 460)
             else:
-                art_plates[i] = load_cover_plate(sc["art_image"], int(804 * 1.08), int(460 * 1.08), gradient_scrim=False)
-        if sc.get("art_video") and Path(sc["art_video"]).exists():
-            art_videos[i] = load_video_frames(sc["art_video"], 802, 448)
+                art_plates[i] = load_cover_plate(str(art_p), int(804 * 1.08), int(460 * 1.08), gradient_scrim=False)
+        vid_p = _resolve_asset_path(sc.get("art_video"), plan_dir)
+        if vid_p:
+            art_videos[i] = load_video_frames(str(vid_p), 802, 448)
         for key in ("before_image", "after_image"):
-            if sc.get(key) and Path(sc[key]).exists():
-                extra_plates[f"{i}:{key.split('_')[0]}"] = load_cover_plate(sc[key], 804, 540, gradient_scrim=False)
+            ep = _resolve_asset_path(sc.get(key), plan_dir)
+            if ep:
+                extra_plates[f"{i}:{key.split('_')[0]}"] = load_cover_plate(str(ep), 804, 540, gradient_scrim=False)
         for side_key, out_k in (("left_image", "left_cut"), ("right_image", "right_cut")):
-            if sc.get(side_key) and Path(sc[side_key]).exists():
-                cut_im, _ = load_cutout_plate(sc[side_key], 320, 220)
+            sp = _resolve_asset_path(sc.get(side_key), plan_dir)
+            if sp:
+                cut_im, _ = load_cutout_plate(str(sp), 320, 220)
                 extra_plates[f"{i}:{out_k}"] = cut_im
     return themes, bases, bg_plates, art_plates, cutout_plates, art_videos, extra_plates
 
@@ -371,14 +390,16 @@ def _render_single_pass(
     plan: dict, audio: dict, out_dir: Path, renderer_name: str,
     make_carousel: bool, clean_video: bool, workers: int | None = None,
     body_out_mp4: Path | None = None,
+    plan_dir: Path | None = None,
+    safe_zone: str = "ig",
 ) -> dict:
     if renderer_name == "web":
         return render_web_episode(
             plan, audio, out_dir, make_carousel=make_carousel, clean_video=clean_video,
-            workers=workers, body_out_mp4=body_out_mp4,
+            workers=workers, body_out_mp4=body_out_mp4, plan_dir=plan_dir, safe_zone=safe_zone,
         )
 
-    themes, bases, bg_plates, art_plates, cutout_plates, art_videos, extra_plates = _prepare_visual_assets(plan)
+    themes, bases, bg_plates, art_plates, cutout_plates, art_videos, extra_plates = _prepare_visual_assets(plan, plan_dir=plan_dir)
     cover_t = min(1.0, audio["total"] * 0.4)
     cover_plan = dict(plan)
     if plan.get("cover_title") or plan.get("cover_kicker"):
@@ -388,7 +409,8 @@ def _render_single_pass(
             cov_s0["title"] = plan["cover_title"]
         ck = str(plan.get("cover_kicker") or "").strip()
         st_norm = str(plan.get("series_tag") or plan.get("series") or "").strip().upper()
-        if ck and ck.upper() != st_norm:
+        badge_norm = str(cov_s0.get("badge") or "").strip().upper()
+        if ck and ck.upper() not in (st_norm, badge_norm):
             cov_s0["kicker"] = ck
         cover_plan["scenes"] = [cov_s0, *plan["scenes"][1:]]
 
@@ -433,6 +455,7 @@ def _render_single_pass(
         "story_card_path": story_p,
         "dom_audit": {
             "max_hud_spill_px": 0,
+            "tiktok_rail_spill_px": 0,
             "max_stage_overflow_px": 0,
             "max_text_collisions": 0,
             "missing_beat_stamps": 0,
@@ -449,12 +472,15 @@ def render_and_verify(
     music_wav: Path | None = None,
     make_carousel: bool = True, clean_video: bool = False,
     hook_variants: bool = False, renderer: str = "auto", workers: int | None = None,
+    plan_dir: Path | None = None, safe_zone: str = "ig", backtime_music: bool = False,
 ) -> Path:
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("ffmpeg/ffprobe not found. Install with: sudo apt-get install -y ffmpeg")
 
     chosen_renderer = _select_renderer(renderer, plan)
-    audio = synthesize_audio(plan, out_dir, voice_wav=voice_wav, music_wav=music_wav)
+    audio = synthesize_audio(
+        plan, out_dir, voice_wav=voice_wav, music_wav=music_wav, backtime_music=backtime_music
+    )
     want_fast_body = bool(hook_variants and plan.get("hook_variants") and chosen_renderer == "web" and len(plan.get("scenes", [])) >= 2)
     body_cache_mp4 = (out_dir / "_tmp" / "body_s1_to_N.mp4") if want_fast_body else None
     if body_cache_mp4 is not None:
@@ -463,6 +489,7 @@ def render_and_verify(
     res = _render_single_pass(
         plan, audio, out_dir, chosen_renderer, make_carousel=make_carousel,
         clean_video=clean_video, workers=workers, body_out_mp4=body_cache_mp4,
+        plan_dir=plan_dir, safe_zone=safe_zone,
     )
 
     out_mp4 = out_dir / "final_video.mp4"
@@ -476,11 +503,11 @@ def render_and_verify(
         min(1.6, max(0.9, float(plan.get("end_card_dur_s", 1.25))))
         if str(plan.get("ending", "seamless_loop")).lower() == "stamp_card" else 0.0
     )
-    plan_eval = evaluate_plan(plan, scenes_meta=audio["scenes"])
+    plan_eval = evaluate_plan(plan, scenes_meta=audio["scenes"], plan_dir=plan_dir)
     qa_report = verify_render(
         out_mp4, audio, res["cut_stds"], res["qa_stds"], plan_eval,
         right_zone_stds=res["right_stds"], bottom_zone_stds=res["bottom_stds"],
-        dom_audit=res["dom_audit"], skip_tail_freeze_s=skip_tail_s,
+        dom_audit=res["dom_audit"], skip_tail_freeze_s=skip_tail_s, safe_zone=safe_zone,
     )
     qa_report["metrics"]["renderer"] = chosen_renderer
     if res.get("render_fps"):
@@ -515,21 +542,28 @@ def render_and_verify(
             v_plan["scenes"] = v_scenes
             v_dir = out_dir / f"_variant_{v_label}"
             v_dir.mkdir(parents=True, exist_ok=True)
-            v_audio = synthesize_audio(v_plan, v_dir, voice_wav=None, music_wav=music_wav)
+            v_audio = synthesize_audio(
+                v_plan, v_dir, voice_wav=None, music_wav=music_wav, backtime_music=backtime_music
+            )
             v_mp4 = out_dir / f"final_video_hook_{v_label}.mp4"
             v_cov = out_dir / f"cover_4x5_hook_{v_label}.png"
             if chosen_renderer == "web" and body_cache_mp4 is not None and body_cache_mp4.exists():
-                v_res = render_hook_variant_web(v_plan, v_audio, body_cache_mp4, v_mp4, v_cov, res)
+                v_res = render_hook_variant_web(
+                    v_plan, v_audio, body_cache_mp4, v_mp4, v_cov, res,
+                    plan_dir=plan_dir, safe_zone=safe_zone,
+                )
             else:
-                v_res = _render_single_pass(v_plan, v_audio, v_dir, chosen_renderer, make_carousel=False,
-                                            clean_video=False, workers=workers)
+                v_res = _render_single_pass(
+                    v_plan, v_audio, v_dir, chosen_renderer, make_carousel=False,
+                    clean_video=False, workers=workers, plan_dir=plan_dir, safe_zone=safe_zone,
+                )
                 shutil.move(str(v_dir / "final_video.mp4"), str(v_mp4))
                 shutil.move(str(v_dir / "cover_4x5.png"), str(v_cov))
             v_qa = verify_render(
                 v_mp4, v_audio, v_res["cut_stds"], v_res["qa_stds"],
-                evaluate_plan(v_plan, scenes_meta=v_audio["scenes"]),
+                evaluate_plan(v_plan, scenes_meta=v_audio["scenes"], plan_dir=plan_dir),
                 right_zone_stds=v_res["right_stds"], bottom_zone_stds=v_res["bottom_stds"],
-                dom_audit=v_res["dom_audit"], skip_tail_freeze_s=skip_tail_s,
+                dom_audit=v_res["dom_audit"], skip_tail_freeze_s=skip_tail_s, safe_zone=safe_zone,
             )
             if not v_qa["passed"]:
                 (out_dir / f"qa_report_hook_{v_label}.json").write_text(json.dumps(v_qa, indent=2), encoding="utf-8")
@@ -561,6 +595,14 @@ def render_and_verify(
     car_note = f" | **Carousel:** `{out_dir / 'carousel'}` ({len(res['carousel_paths'])} slides, 1080×1350 w/ Cover & Closer)" if res["carousel_paths"] else ""
     send_persona = meta.get("send_persona") or "Friend / partner / coworker who pays for this every week"
     story_teaser = meta.get("story_teaser") or "New Exhibit B dossier just dropped — look at slide 1 before you pay this again ↑"
+    search_kw = meta.get("search_keyword") or plan.get("title", "")
+    ep_num = plan.get("series_episode_num")
+    part_next = plan.get("part_next_teaser") or meta.get("part_next_teaser") or ""
+    series_note = f" | **Series:** `Ep. {ep_num}`" + (f" → Next: *{part_next}*" if part_next else "") if ep_num else ""
+    yt_title_raw = str(meta.get("youtube_title") or plan.get("title", "")).strip()
+    yt_title_55 = yt_title_raw if len(yt_title_raw) <= 55 else (yt_title_raw[:52].rstrip() + "...")
+    tt_caption = str(meta.get("tiktok_caption") or meta.get("instagram_caption") or "").strip()
+    tt_debate = str(meta.get("tiktok_debate_comment") or meta.get("pinned_comment") or "").strip()
 
     var_block = ""
     if variant_info:
@@ -580,23 +622,33 @@ def render_and_verify(
     n_gates = len(qa_report["gates"])
     (out_dir / "post_pack.md").write_text(
         f"# {plan.get('title', 'Episode')}\n\n"
-        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`{chosen_renderer}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
-        f"- **Scores:** Studio `{qa_report['studio_score']}/100` ({n_gates}/{n_gates} Gates Passed) | Viral Readiness `{qa_report['viral_score']}/100` ({bd_s}) | Alignment: `{m.get('alignment_source')}` | FK Grade: `{plan_eval.get('fk_grade_level')}`\n"
+        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`{chosen_renderer}`, safe_zone=`{m.get('safe_zone', safe_zone)}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, TikTok Rail Spill `{m.get('tiktok_rail_spill_px', 0)}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
+        f"- **Scores:** Studio `{qa_report['studio_score']}/100` ({n_gates}/{n_gates} Gates Passed) | Viral Readiness `{qa_report['viral_score']}/100` ({bd_s}) | Alignment: `{m.get('alignment_source')}` | FK Grade: `{plan_eval.get('fk_grade_level')}` | Beat Stdev: `{m.get('beat_interval_stdev_s')}s`{series_note}\n"
         f"- **Launch Assets:** 9:16 `{cover_path}` | 4:5 Profile Grid `{cover_4x5_path}` | 9:16 Story Card `{story_card_path}` | **SRT:** `{out_dir / 'captions.srt'}` | **QA:** `{out_dir / 'qa_sheet.png'}` | **Transitions:** `{out_dir / 'transition_sheet.png'}` | **Energy:** `{out_dir / 'energy_profile.json'}`{car_note}\n"
-        f"- **Target DM-Send Persona:** {send_persona}\n"
+        f"- **Primary Search Query:** `{search_kw}` | **Target DM-Send Persona:** {send_persona}\n"
         f"{warn_block}{var_block}\n"
-        f"## 48-Hour Viral Launch Sequence (IG Reels + YT Shorts + TikTok)\n"
-        f"1. **T+0h (Native Upload):** Upload `final_video.mp4` (+ any `final_video_hook_*.mp4`) natively to **Instagram Trial Reels**, **YouTube Shorts**, and **TikTok** (never cross-post watermarked exports).\n"
-        f"2. **T+2m (Comment + Story Velocity):** Post the **Pinned Comment** below AND share `story_card.png` to IG Story / Broadcast Channel with: *\"{story_teaser}\"*\n"
-        f"3. **T+4h (Trial Winner Promotion):** Run `growth_ops.py log-ab` and promote the statistically verified winner to your Main IG Grid with its matching `cover_4x5*.png`.\n"
-        f"4. **T+24h (9× Save Multiplier):** Publish `carousel/slide_01..0N.png` (Cover → Evidence → Save/Follow Closer) to Instagram Feed & TikTok Photo Mode.\n"
-        f"5. **T+48h (Closed-Loop Growth):** Log Insights via `growth_ops.py log` (with `--drop-second` if any cliff appears) so winners auto-queue 2 `HIGH_SEQUEL` slots and run `growth_ops.py rebalance` after Day 14!\n\n"
-        f"## Instagram Reels (Google-Search Indexed)\n> **Feed fold (first 125 chars):** {plan_eval['ig_fold_preview']}\n\n"
+        f"## 48-Hour 3-Platform Viral Launch Sequence (IG Reels + YT Shorts + TikTok)\n"
+        f"1. **T+0h (Native Upload — Zero Watermarks):** Upload `final_video.mp4` (+ `final_video_hook_*.mp4`) natively to **Instagram Trial Reels**, **YouTube Shorts**, and **TikTok**.\n"
+        f"2. **T+2m (Comment + Story Velocity):** Post the platform-native **Pinned Comment** below AND share `story_card.png` to IG Story / Broadcast Channel with: *\"{story_teaser}\"*\n"
+        f"3. **T+4h (Trial Winner Promotion):** Run `growth_ops.py log-ab` (Bonferroni z-test) and promote the statistical winner to Main IG Grid with matching `cover_4x5*.png`.\n"
+        f"4. **T+24h (9× Save Multiplier):** Publish `carousel/slide_01..0N.png` (Cover → Evidence → Save/Follow Closer) to **Instagram Feed** & **TikTok Photo Mode**.\n"
+        f"5. **T+48h (Closed-Loop Growth):** Log Insights via `growth_ops.py log` (with `--drop-second` if any cliff appears) so winners auto-queue 2 `HIGH_SEQUEL` slots and run `growth_ops.py rebalance` after Day 14.\n\n"
+        f"## 1. Instagram Reels (Google-Search Indexed + Sends/Reach Engine)\n"
+        f"- **Feed Fold (first 125 chars):** {plan_eval['ig_fold_preview']}\n"
+        f"- **DM-Send Trigger:** Target *{send_persona}* — frame caption as something worth forwarding to one specific person.\n"
+        f"- **T+24h Carousel Cue:** Repost `carousel/` 24 hours later with pinned comment linking back to this Reel.\n\n"
         f"{meta.get('instagram_caption', '')}\n\n{tags}\n\n"
         f"- **SEO Alt-Text:** `{meta.get('alt_text') or plan.get('title', 'Editorial motion essay')}`\n\n"
-        f"## YouTube Shorts\n**{meta.get('youtube_title', plan.get('title', ''))}**\n\n{meta.get('youtube_description', '')}\n\n{tags}\n\n"
-        f"## TikTok (Search-Intent Copy)\n{meta.get('tiktok_caption', '')}\n\n{tags}\n\n"
-        f"## Pinned Comment (Debate / Part-2 Binge)\n> {meta.get('pinned_comment', '')}\n"
+        f"## 2. YouTube Shorts (<55-Char SEO Title + Search Intent)\n"
+        f"- **Mobile-Safe Title (`{len(yt_title_55)}/55` chars):** **{yt_title_55}**\n"
+        f"- **Search Query Target:** `{search_kw}`\n\n"
+        f"{meta.get('youtube_description', '')}\n\n{tags}\n\n"
+        f"- **Pinned Binge Comment:** > {meta.get('pinned_comment', '')}\n\n"
+        f"## 3. TikTok (Search-Intent Caption + Debate Hook)\n"
+        f"- **Safe-Zone Telemetry:** `--safe-zone {m.get('safe_zone', safe_zone)}` | TikTok right-rail spill: `{m.get('tiktok_rail_spill_px', 0)}px`\n"
+        f"- **Searchable Keyword Caption:**\n\n"
+        f"{tt_caption}\n\n{tags}\n\n"
+        f"- **TikTok Debate / Comment Trigger:** > {tt_debate}\n"
         f"{src_block}",
         encoding="utf-8",
     )
@@ -716,12 +768,14 @@ def self_test() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build top-0.1% 9:16 faceless editorial reel + 4:5 carousel + Story card (v8.0).")
+    ap = argparse.ArgumentParser(description="Build top-0.1% 9:16 faceless editorial reel + 4:5 carousel + Story card (v11.0).")
     ap.add_argument("plan_json", nargs="?", type=Path)
     ap.add_argument("out_dir", nargs="?", type=Path)
     ap.add_argument("--voice-wav", type=Path, default=None, help="Optional human/external voiceover WAV.")
     ap.add_argument("--music-wav", type=Path, default=None, help="Optional custom/licensed music bed WAV/MP3.")
+    ap.add_argument("--backtime", action="store_true", help="Back-time --music-wav so its final climax/button aligns to the exact episode end.")
     ap.add_argument("--renderer", default="auto", choices=["auto", "web", "pil"], help="Visual renderer backend (default: auto -> Chromium web_stage).")
+    ap.add_argument("--safe-zone", default="ig", choices=["ig", "universal", "tiktok", "yt"], help="UI safe-zone profile (default: ig; use universal/tiktok to clear TikTok right rail).")
     ap.add_argument("--preset", default=None, choices=PRESET_CHOICES, help="Optional visual preset override.")
     ap.add_argument("--workers", type=int, default=None, help="Optional Chromium worker count override.")
     ap.add_argument("--preview", action="store_true", help="Render Scene 1 only for rapid hook check.")
@@ -739,11 +793,13 @@ def main() -> int:
         return 0
     if not args.plan_json:
         ap.error("Provide plan_json (and out_dir unless --lint-only), --doctor, or --self-test.")
-    plan = json.loads(args.plan_json.read_text(encoding="utf-8"))
+    plan_path = args.plan_json.resolve()
+    plan_dir = plan_path.parent
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
     if args.preset:
         plan["preset"] = args.preset
     if args.lint_only:
-        ev = evaluate_plan(plan)
+        ev = evaluate_plan(plan, plan_dir=plan_dir)
         print(json.dumps(ev, indent=2))
         return 0 if ev["viral_score"] >= 75 and not ev["math_errors"] else 1
     if not args.out_dir:
@@ -760,6 +816,9 @@ def main() -> int:
         hook_variants=args.hook_variants,
         renderer=args.renderer,
         workers=args.workers,
+        plan_dir=plan_dir,
+        safe_zone=args.safe_zone,
+        backtime_music=args.backtime,
     )
     return 0
 

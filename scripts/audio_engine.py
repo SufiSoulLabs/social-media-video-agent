@@ -701,7 +701,8 @@ def compute_scene_events(scenes: list[dict], scenes_meta: list[dict]) -> list[di
 
 
 def add_sample(bed: np.ndarray, sample: np.ndarray, src_sr: int, start_s: float,
-               semitones: float = 0.0, gain: float = 0.25, pan: float = 0.0) -> None:
+               semitones: float = 0.0, gain: float = 0.25, pan: float = 0.0,
+               fade_in_ms: float = 0.0) -> None:
     """Anti-aliased pitch-shift & mix a mono acoustic/Foley sample into stereo 48kHz bus."""
     rate = (src_sr / SR) * (2.0 ** (semitones / 12.0))
     n_out = int(len(sample) / rate)
@@ -715,9 +716,58 @@ def add_sample(bed: np.ndarray, sample: np.ndarray, src_sr: int, start_s: float,
     n = min(n_out, len(bed) - i0)
     idx = np.arange(n, dtype=np.float32) * rate
     sig = np.interp(idx, np.arange(len(src), dtype=np.float32), src) * gain
+    if fade_in_ms > 0.0:
+        fi = min(n, max(8, int((fade_in_ms / 1000.0) * SR)))
+        u = np.linspace(0.0, 1.0, fi, dtype=np.float32)
+        sig[:fi] *= 0.5 * (1.0 - np.cos(np.pi * u))
     gl, gr = math.sqrt(0.5 * (1.0 - pan)), math.sqrt(0.5 * (1.0 + pan))
     bed[i0 : i0 + n, 0] += sig * gl
     bed[i0 : i0 + n, 1] += sig * gr
+
+
+def _hpf_1st_order_fft(seg: np.ndarray, cutoff_hz: float) -> np.ndarray:
+    """Zero-loop vectorized 1st-order high-pass filter on a stereo segment."""
+    n = len(seg)
+    if n < 32:
+        return seg
+    n_fft = 1 << int(math.ceil(math.log2(n)))
+    freqs = np.fft.rfftfreq(n_fft, d=1.0 / SR)
+    # 1st-order HPF transfer function: j*(f/fc) / (1 + j*(f/fc))
+    ratio = freqs / max(1.0, float(cutoff_hz))
+    H_f = (1j * ratio) / (1.0 + 1j * ratio)
+    out = np.empty_like(seg)
+    for ch in (0, 1):
+        out[:, ch] = np.fft.irfft(np.fft.rfft(seg[:, ch], n=n_fft) * H_f, n=n_fft)[:n].astype(np.float32)
+    return out
+
+
+def _apply_pre_twist_hpf_sweep(bus: np.ndarray, twist_start_s: float) -> None:
+    """Apply 1.2s analog-style 40->300Hz HPF sweep + -2.0 dB taper leading into the 260ms pre-twist silence drop."""
+    end_s = twist_start_s - 0.26
+    if end_s <= 0.25:
+        return
+    start_s = max(0.0, end_s - 1.20)
+    i0, i1 = int(start_s * SR), min(len(bus), int(end_s * SR))
+    n = i1 - i0
+    if n < 128:
+        return
+    seg = bus[i0:i1].copy()
+    # Smoothly morph across 40Hz -> 130Hz -> 300Hz high-pass bands + -2.0 dB gain taper
+    b0 = _hpf_1st_order_fft(seg, 40.0)
+    b1 = _hpf_1st_order_fft(seg, 130.0)
+    b2 = _hpf_1st_order_fft(seg, 300.0)
+    u = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    w_mid = np.clip(1.0 - np.abs(u - 0.5) * 2.0, 0.0, 1.0)
+    w_lo = np.clip(1.0 - u * 2.0, 0.0, 1.0)
+    w_hi = np.clip((u - 0.5) * 2.0, 0.0, 1.0)
+    taper = (1.0 - 0.206 * (u ** 1.35))[:, None]  # 0 dB -> -2.0 dB
+    swept = (b0 * w_lo[:, None] + b1 * w_mid[:, None] + b2 * w_hi[:, None]) * taper
+    # 15ms crossfade at segment entry to prevent any boundary discontinuity
+    xf = min(n // 4, int(0.015 * SR))
+    if xf > 4:
+        alpha = np.linspace(0.0, 1.0, xf, dtype=np.float32)[:, None]
+        swept[:xf] = seg[:xf] * (1.0 - alpha) + swept[:xf] * alpha
+    bus[i0:i1] = swept
 
 
 def _apply_studio_room(bed: np.ndarray, wet: float = 0.13) -> np.ndarray:
@@ -968,16 +1018,37 @@ def build_music_and_foley_stems(
                     hz = 440.0 * (2.0 ** ((midi - 69.0) / 12.0))
                     music[i0 : i0 + n] += (np.sin(2 * np.pi * hz * t) * env * 0.14)[:, None]
 
-    # --- BUS 3: Tactile Stereo Foley (16 Recorded CC0 WAVs w/ Take Rotation + Perceptual +1f Sync) ---
+    # --- BUS 3: Tactile Stereo Foley (16 Recorded CC0 WAVs w/ Adaptive In-Band Gain + 5ms Anti-Click Fade) ---
     foley_cache = {
         p.stem: read_wav_mono(p) for p in (ASSETS / "foley").glob("*.wav")
     } if (ASSETS / "foley").exists() else {}
+
+    # Pre-compute calibrated mono music reference for Adaptive In-Band Foley Gain Solver
+    _m_global_rms = float(np.sqrt(np.mean(music ** 2))) + 1e-6
+    _ref_music_mono = (0.5 * (music[:, 0] + music[:, 1])) * (0.18 / _m_global_rms)
+    _HERO_FOLEY = {"heavy_ink_stamp", "sub_boom", "box_thud", "whip_whoosh"}
+    _RMS_FLOOR = 10.0 ** (-38.0 / 20.0)  # -38 dBFS floor so quiet scenes stay tactile
+
+    def _solve_adaptive_foley_gain(name: str, sample: np.ndarray, when_s: float, base_gain: float) -> float:
+        """Compute local 150ms music RMS and cap micro-Foley smoothly while preserving +6-8 dB hero headroom."""
+        half_w = int(0.075 * SR)
+        center = max(0, min(n_samp - 1, int(when_s * SR)))
+        win = _ref_music_mono[max(0, center - half_w) : min(n_samp, center + half_w)]
+        local_rms = max(float(np.sqrt(np.mean(win ** 2))) if len(win) > 0 else _RMS_FLOOR, _RMS_FLOOR)
+        samp_rms = float(np.sqrt(np.mean(sample ** 2))) + 1e-6
+        if name in _HERO_FOLEY:
+            # Hero impacts keep +6 to +8 dB headroom over local bed
+            cap = (local_rms * 2.55) / samp_rms
+            return max(base_gain * 0.85, min(base_gain, cap))
+        # Micro-Foley (ticks, clicks, taps, flips) adapts smoothly to local bed RMS
+        cap = (local_rms * 1.45) / samp_rms
+        return max(base_gain * 0.45, min(base_gain, cap))
 
     take_counter = 0
 
     def add_foley_take(name: str, when_s: float, gain: float = 0.24, pan: float = 0.0,
                        visual_sync: bool = True, base_st: float = 0.0) -> bool:
-        """Mix a recorded CC0 Foley WAV with deterministic take rotation (+/-0.55st, +/-1.2dB) & +1f visual sync."""
+        """Mix a recorded CC0 Foley WAV with adaptive in-band gain, take rotation, 5ms anti-click fade & +1f sync."""
         nonlocal take_counter
         if name not in foley_cache:
             return False
@@ -986,7 +1057,9 @@ def build_music_and_foley_stems(
         jitter_st = (((take_counter * 37) % 11) - 5) * 0.11
         jitter_gain = 1.0 + ((((take_counter * 53) % 9) - 4) * 0.03)
         t_hit = when_s + (0.033 if visual_sync else 0.0)
-        add_sample(foley, *foley_cache[name], t_hit, semitones=base_st + jitter_st, gain=gain * jitter_gain, pan=pan)
+        samp_arr, samp_sr = foley_cache[name]
+        solved_gain = _solve_adaptive_foley_gain(name, samp_arr, t_hit, gain) * jitter_gain
+        add_sample(foley, samp_arr, samp_sr, t_hit, semitones=base_st + jitter_st, gain=solved_gain, pan=pan, fade_in_ms=5.0)
         return True
 
     def add_phone_body_thump(when_s: float, gain: float = 0.14) -> None:
@@ -1010,7 +1083,7 @@ def build_music_and_foley_stems(
 
         if meta["index"] > 0:
             if sc.get("twist") and "sub_boom" in foley_cache:
-                add_sample(foley, *foley_cache["sub_boom"], t0, gain=0.50, pan=0.0)
+                add_sample(foley, *foley_cache["sub_boom"], t0, gain=0.50, pan=0.0, fade_in_ms=3.0)
                 add_phone_body_thump(t0, gain=0.14)
                 add_foley_take("heavy_ink_stamp", t0 + 0.05, gain=0.32, pan=0.08, visual_sync=False)
             else:
@@ -1025,7 +1098,7 @@ def build_music_and_foley_stems(
             "scale", "balance", "flow", "diagram", "waterfall", "bridge", "unit_grid",
             "waffle", "map_route", "geo_card", "desk_collage", "statement_shock", "race_counter",
             "exploded_view", "layered_anatomy", "ranking_ladder", "pyramid", "leaderboard",
-            "ticker_tape", "redacted_memo", "split_evidence",
+            "ticker_tape", "redacted_memo", "split_evidence", "spatial_board", "canvas_tour",
         )):
             add_foley_take("dossier_slide", t0 + 0.04, gain=0.17, pan=0.20, visual_sync=False)
 
@@ -1052,7 +1125,7 @@ def build_music_and_foley_stems(
         if sc.get("xray"):
             _fx_riser_or_scan(foley, t0 + ev["xray_at"], 0.62, 320.0, 640.0, gain=0.08)
 
-        # Archetype-specific tactile recorded Foley choreography (all 30 archetypes)
+        # Archetype-specific tactile recorded Foley choreography (all 31 archetypes)
         if st == "match_cut":
             n_cuts = max(2, min(6, len(sc.get("frames") or sc.get("cards") or ["1", "2", "3", "4"])))
             step_s = meta["dur"] / n_cuts
@@ -1065,6 +1138,12 @@ def build_music_and_foley_stems(
             for ci in range(n_items):
                 add_foley_take("cardboard_tap" if ci % 2 == 0 else "paper_tick",
                                t0 + 0.14 + ci * 0.36, gain=0.20, pan=-0.2 + ci * 0.2)
+        elif st in ("spatial_board", "canvas_tour"):
+            n_nodes = max(2, min(4, len(sc.get("nodes") or sc.get("items") or [1, 2, 3])))
+            step_b = (meta["dur"] * 0.78) / n_nodes
+            for ni in range(n_nodes):
+                add_foley_take("cardboard_tap" if ni % 2 == 0 else "detent_click",
+                               t0 + 0.08 + ni * step_b, gain=0.21, pan=-0.22 + ni * 0.15)
         elif st in ("statement_shock", "document_zoom", "evidence"):
             for ti in range(3):
                 add_foley_take("paper_tick" if ti % 2 == 0 else "detent_click",
@@ -1183,9 +1262,10 @@ def build_music_and_foley_stems(
         music = _apply_studio_room(music, wet=0.14)
         foley = _apply_studio_room(foley, wet=0.07)
 
-    # Pre-twist tension riser + TRUE 260ms -120 dBFS hard silence drop across BOTH Music & Foley buses!
+    # Pre-twist 40->300Hz HPF tension sweep + riser + TRUE 260ms -120 dBFS hard silence drop across BOTH Music & Foley buses!
     for sc, meta in zip(scenes, scenes_meta):
         if sc.get("twist") and meta["start"] > 0.30:
+            _apply_pre_twist_hpf_sweep(music, float(meta["start"]))
             if meta["start"] > 0.78:
                 _fx_riser_or_scan(foley, meta["start"] - 0.72, 0.44, 110.0, 300.0, gain=0.14)
             a, b = max(0, int((meta["start"] - 0.26) * SR)), min(n_samp, int(meta["start"] * SR))
@@ -1294,22 +1374,57 @@ def _write_stereo_wav(path: Path, arr: np.ndarray) -> None:
         wf.writeframes((np.clip(arr, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
 
 
-def _load_custom_music_bed(music_path: Path, total: float, scenes: list[dict], scenes_meta: list[dict], loop_mode: bool) -> np.ndarray:
-    """Load/loop an external music track to 48kHz stereo, RMS-calibrate, and apply exact 260ms pre-twist silence."""
+def _load_custom_music_bed(
+    music_path: Path, total: float, scenes: list[dict], scenes_meta: list[dict],
+    loop_mode: bool, backtime: bool = False,
+) -> np.ndarray:
+    """Load/loop or back-time an external music track to 48kHz stereo, RMS-calibrate, apply pre-twist HPF + 260ms silence."""
     n_samp = int((total + 0.20) * SR)
-    pcm = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-stream_loop", "-1", "-i", str(music_path),
-         "-t", f"{total + 0.20:.3f}", "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"],
-        capture_output=True, check=True,
-    ).stdout
-    arr = np.frombuffer(pcm, dtype=np.float32).reshape(-1, 2).copy()
-    if len(arr) < n_samp:
-        pad = np.zeros((n_samp - len(arr), 2), dtype=np.float32)
-        arr = np.vstack([arr, pad])
+    if backtime:
+        # Decode full track without looping so we can detect its final natural button/peak ending
+        pcm_full = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(music_path),
+             "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"],
+            capture_output=True, check=True,
+        ).stdout
+        full = np.frombuffer(pcm_full, dtype=np.float32).reshape(-1, 2).copy()
+        if len(full) < 1024:
+            arr = np.zeros((n_samp, 2), dtype=np.float32)
+        else:
+            win_n = max(256, int(0.05 * SR))
+            n_wins = len(full) // win_n
+            mono = 0.5 * (full[: n_wins * win_n, 0] + full[: n_wins * win_n, 1])
+            rms_w = np.sqrt(np.mean(mono.reshape(n_wins, win_n) ** 2, axis=1))
+            max_rms = float(np.max(rms_w)) if len(rms_w) else 0.0
+            thresh = max(10.0 ** (-12.0 / 20.0), max_rms * 0.55)
+            strong = np.where(rms_w >= thresh)[0]
+            if len(strong):
+                # Align natural decay tail (~0.85s after final strong peak) to the episode end
+                button_end = min(len(full), int((int(strong[-1]) + 1) * win_n + 0.85 * SR))
+            else:
+                button_end = len(full)
+            if button_end >= n_samp:
+                arr = full[button_end - n_samp : button_end].copy()
+            else:
+                # Track shorter than episode: tile seamlessly so final pass lands button_end on episode end
+                reps = int(math.ceil(n_samp / max(1, button_end))) + 1
+                tiled = np.tile(full[:button_end], (reps, 1))
+                arr = tiled[-n_samp:].copy()
     else:
-        arr = arr[:n_samp]
+        pcm = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-stream_loop", "-1", "-i", str(music_path),
+             "-t", f"{total + 0.20:.3f}", "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"],
+            capture_output=True, check=True,
+        ).stdout
+        arr = np.frombuffer(pcm, dtype=np.float32).reshape(-1, 2).copy()
+        if len(arr) < n_samp:
+            pad = np.zeros((n_samp - len(arr), 2), dtype=np.float32)
+            arr = np.vstack([arr, pad])
+        else:
+            arr = arr[:n_samp]
     for sc, meta in zip(scenes, scenes_meta):
         if sc.get("twist") and meta["start"] > 0.30:
+            _apply_pre_twist_hpf_sweep(arr, float(meta["start"]))
             a, b = max(0, int((meta["start"] - 0.26) * SR)), min(n_samp, int(meta["start"] * SR))
             fade_n = min(int(0.018 * SR), b - a)
             if fade_n > 0:
@@ -1326,7 +1441,8 @@ def _load_custom_music_bed(music_path: Path, total: float, scenes: list[dict], s
 
 
 def synthesize_audio(
-    plan: dict, out_dir: Path, voice_wav: Path | None = None, music_wav: Path | None = None
+    plan: dict, out_dir: Path, voice_wav: Path | None = None, music_wav: Path | None = None,
+    backtime_music: bool = False,
 ) -> dict:
     """Synthesize/process VO, lock native WordBoundary/Whisper timing, mix 3 isolated buses, master to -14 LUFS."""
     tmp = out_dir / "_tmp"
@@ -1538,8 +1654,11 @@ def synthesize_audio(
     music_bed, foley_bed = build_music_and_foley_stems(
         total, scenes, scenes_meta, events, str(plan.get("music_mood", "warm")), loop_mode=loop_mode
     )
+    use_backtime = bool(backtime_music or plan.get("backtime_music", False))
     if music_wav is not None and Path(music_wav).exists():
-        music_bed = _load_custom_music_bed(Path(music_wav), total, scenes, scenes_meta, loop_mode=loop_mode)
+        music_bed = _load_custom_music_bed(
+            Path(music_wav), total, scenes, scenes_meta, loop_mode=loop_mode, backtime=use_backtime
+        )
     music_stem_wav = tmp / "music.wav"
     foley_wav = tmp / "foley.wav"
     _write_stereo_wav(music_stem_wav, music_bed)
@@ -1549,7 +1668,9 @@ def synthesize_audio(
     pre_wav = tmp / "pre_master.wav"
     music_db = float(plan.get("music_volume_db", -16.0))
     foley_db = float(plan.get("foley_volume_db", -11.5))
-    fo_st = max(0.05, total - 0.015)
+    # Smooth 65ms quarter-sine tail fade guarantees loop_edge_max_dbfs <= -36 dB even on tight pauses
+    tail_fade_s = 0.065 if loop_mode else 0.045
+    fo_st = max(0.05, total - tail_fade_s)
 
     # 3-Bus Isolated Mix: Music sidechained cleanly under Voice; Foley stays crisp & un-ducked!
     mix_fc = (
@@ -1579,7 +1700,7 @@ def synthesize_audio(
         except Exception:
             pass
     run_cmd(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(pre_wav),
-             "-af", f"{ln_filter},afade=t=in:st=0:d=0.012,afade=t=out:st={fo_st:.3f}:d=0.015",
+             "-af", f"{ln_filter},afade=t=in:st=0:d=0.015:curve=qsin,afade=t=out:st={fo_st:.3f}:d={tail_fade_s:.3f}:curve=qsin",
              "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(master_wav)])
 
     chunks = build_captions(scenes_meta)

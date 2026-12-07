@@ -891,16 +891,29 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
         elif st == "ranking_ladder":
             sc["title"] = "Where The Margin Sits"
             sc["tiers"] = [{"rank": "#1", "label": "Top Line", "value": "85%", "highlight": True}, {"rank": "#2", "label": "Remainder", "value": "15%"}]
+        elif st in ("spatial_board", "canvas_tour"):
+            sc["title"] = "Evidence Board"
+            sc["nodes"] = [
+                {"tag": "01 SOURCE", "title": "Origin Cost", "value": "$0.38", "x": 380, "y": 290},
+                {"tag": "02 MIDDLE", "title": "Hidden Layer", "value": "+11x", "x": 960, "y": 420},
+                {"tag": "03 REGISTER", "title": "Final Price", "value": "$5.75", "highlight": True, "x": 1340, "y": 650},
+            ]
         else:
             sc["title"] = f"Scene {si + 1} Evidence"
         scenes.append(sc)
+
+    if scenes:
+        scenes[0]["hanging_tag"] = f"EP. {day_i:02d}"
 
     plan = {
         "title": ep_topic,
         "preset": preset,
         "theme": theme,
         "music_mood": mood,
-        "caption_style": "clean_editorial",
+        "caption_style": "newsreader_box",
+        "acts": ["01 HOOK", "02 PROOF", "03 TWIST", "04 VERDICT"],
+        "series_episode_num": day_i,
+        "part_next_teaser": f"Next in Exhibit B (Ep. {day_i + 1:02d}): the quiet fee hiding on your monthly statement.",
         "loop": True,
         "voice": "documentary_male",
         "brand_handle": cal.get("handle", "@EXHIBITB"),
@@ -909,8 +922,9 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
         "computed_values": {"example_delta": {"expr": "round(5.75 - 0.38, 2)", "expected": 5.37}},
         "sources": [{"label": "Primary Filing / Source", "url": "https://example.com"}],
         "hook_variants": [
-            {"label": "v1", "type": "match_cut", "frames": ["PRICE", "COST", "MARKUP"], "narration": "Alternate 2.4s kinetic hook."},
-            {"label": "v2", "type": "kinetic_type", "lines": ["CHECK LINE FOUR.", "RIGHT NOW."], "narration": "Alternate direct-warning hook."},
+            {"label": "v1_matchcut", "type": "match_cut", "frames": ["PRICE", "COST", "MARKUP"], "narration": "Alternate 2.4s kinetic match-cut hook."},
+            {"label": "v2_warning", "type": "kinetic_type", "lines": ["CHECK LINE FOUR.", "RIGHT NOW."], "narration": "Alternate direct-warning pattern interrupt hook."},
+            {"label": "v3_reversal", "type": "title", "headline": "The *15x* markup hiding in plain sight.", "narration": "Alternate contrarian reversal stat hook."},
         ],
         "social_metadata": {
             "search_keyword": _extract_search_keyword(ep_topic),
@@ -918,9 +932,10 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
             "story_teaser": f"New Exhibit B dossier (#{day_i:02d}) just dropped",
             "instagram_caption": f"The exact math behind {ep_topic}. Save the receipt.",
             "tiktok_caption": f"{ep_topic} broken down with primary filings.",
-            "youtube_title": ep_topic[:60],
+            "tiktok_debate_comment": f"Is {ep_topic} fair convenience pricing or a hidden tax?",
+            "youtube_title": ep_topic[:55],
             "youtube_description": f"Forensic breakdown of {ep_topic}.",
-            "pinned_comment": "Which everyday price should Exhibit B audit next?",
+            "pinned_comment": f"Which everyday price should Exhibit B audit in Ep. {day_i + 1:02d}?",
             "hashtags": ["#consumermath", "#hiddenfees", "#economics", "#documentary", "#exhibitb"],
         },
         "scenes": scenes,
@@ -929,7 +944,40 @@ def cmd_draft_skeleton(workspace: Path, episode: str | None = None, topic: str =
     ep_dir.mkdir(parents=True, exist_ok=True)
     out_p = ep_dir / "episode_plan.json"
     out_p.write_text(json.dumps(plan, indent=2), encoding="utf-8")
-    print(f"[OK] Drafted anti-template Blueprint #{bp_id} skeleton ({preset}/{mood}) -> {out_p}")
+
+    # Emit companion copy-ready ep002 matte gouache art_prompts.md
+    art_lines = [
+        f"# Bespoke Editorial Gouache Art Prompts — {ep_id} ({ep_topic})",
+        "",
+        "> Generate 2–4 cohesive `4:3` physical storytelling plates in `ep002` Champion matte New Yorker gouache style.",
+        "> Save directly inside this episode folder and reference by filename (e.g. `\"art_image\": \"plate_01.png\", \"cutout\": true`).",
+        "",
+    ]
+    for si, sc in enumerate(scenes):
+        st = str(sc.get("type", "title")).lower()
+        is_noir = bool(sc.get("twist") or str(sc.get("theme", "")).lower() == "noir")
+        if si == 0 or is_noir or st in ("title", "art", "exploded_view", "split_evidence", "desk_collage", "spatial_board"):
+            fname = f"plate_{si + 1:02d}.png"
+            if is_noir:
+                prompt_txt = (
+                    f"Atmospheric flat 2D matte gouache and chalk-ink editorial illustration of the core hidden mechanism behind '{ep_topic}' "
+                    f"on luminous Prussian-Slate Noir #141F33 with warm gold #F2C56B keylight and subtle coral-red #FF6B57 rim highlight, "
+                    f"generous negative space, zero text, zero letters, zero numbers, never flat black, zero 3D gloss."
+                )
+            else:
+                prompt_txt = (
+                    f"Single large isolated flat 2D matte New Yorker editorial gouache spot illustration of a concrete physical object representing '{ep_topic}' (Scene {si + 1}), "
+                    f"bold hand-drawn dark charcoal ink outlines #161F30, subtle diagonal crosshatching, warm ochre #8C5E08, terracotta, cream, and slate color blocks, "
+                    f"unmarked blank surfaces with zero text, zero letters, zero numbers, centered with clean margin on uniform flat archival cotton paper #F7F3EA, zero 3D gloss, no border, no frame."
+                )
+            art_lines.extend([
+                f"## Scene {si + 1} (`{st}`{' — NOIR TWIST' if is_noir else ' — DAYLIGHT CUTOUT'}) → `{fname}`",
+                f"- **Aspect Ratio:** `4:3` | **Plan fields:** `\"art_image\": \"{fname}\", \"cutout\": {'false' if is_noir else 'true'}`",
+                f"- **Prompt:** *{prompt_txt}*",
+                "",
+            ])
+    (ep_dir / "art_prompts.md").write_text("\n".join(art_lines), encoding="utf-8")
+    print(f"[OK] Drafted anti-template Blueprint #{bp_id} skeleton ({preset}/{mood}) -> {out_p} (+ art_prompts.md)")
     return out_p
 
 
@@ -952,10 +1000,13 @@ def self_test() -> None:
             hook_type="Smoking-Gun Clause", frame0_object="Hotel invoice statement",
         ))
         assert out_r["outlier_multiplier"] == 15.0 and out_r["backlog_score"] >= 88
-        # Auto-pull from topic_backlog + non-stopword search_keyword
+        # Auto-pull from topic_backlog + non-stopword search_keyword + v11 acts/3-hooks/art_prompts.md
         sk_p = cmd_draft_skeleton(ws, episode="ep001", topic="", blueprint=8)
         sk_data = json.loads(sk_p.read_text())
         assert sk_p.exists() and sk_data["scenes"][0]["type"] == "chat_thread"
+        assert len(sk_data.get("acts") or []) == 4 and len(sk_data.get("hook_variants") or []) == 3
+        assert sk_data.get("series_episode_num") == 1 and sk_data.get("caption_style") == "newsreader_box"
+        assert (sk_p.parent / "art_prompts.md").exists()
         assert sk_data["social_metadata"]["search_keyword"] not in _STOPWORDS
         # Exact qa_report.json scene_timings cliff mapping
         (ws / "videos" / "ep001" / "qa_report.json").write_text(json.dumps({
@@ -1023,11 +1074,11 @@ def self_test() -> None:
         assert cmd_batch(vdir, lint_only=True) == 1
         (vdir / "ep_bad" / "episode_plan.json").write_text(json.dumps({"title": "Clean", "scenes": [{"type": "title", "headline": "Short", "narration": "Crisp line."}]}), encoding="utf-8")
         assert cmd_batch(vdir, lint_only=True) == 0
-    print("[growth-ops v10.0 self-test] OK (platform-native IG/YT/TT + exact cliff mapper + Bonferroni A/B + backlog draft-skeleton + unique-episode diagnose)")
+    print("[growth-ops v11.0 self-test] OK (platform-native IG/YT/TT + exact cliff mapper + Bonferroni A/B + v11 draft-skeleton & art_prompts.md + unique-episode diagnose)")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="0-to-100K in 60 Days Closed-Loop Faceless Growth OS (v10.0).")
+    ap = argparse.ArgumentParser(description="0-to-100K in 60 Days Closed-Loop Faceless Growth OS (v11.0).")
     ap.add_argument("--self-test", action="store_true")
     sub = ap.add_subparsers(dest="cmd")
 

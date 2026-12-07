@@ -1666,12 +1666,205 @@ html, body {
 }
 .split-ev-proof {
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: 1px solid var(--border);
+  border-top: 3.5px solid var(--accent);
   border-radius: var(--card-radius);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-lifted);
   padding: 20px 26px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+
+/* ==================== v11.0 TOP-0.1% CINEMA & MOTION CRAFT ==================== */
+
+/* Cross-Platform Safe Zone Modes (TikTok / Universal narrows right rail to x <= 780) */
+#root.sz-tiktok,
+#root.sz-universal {
+  --stage-w: 716px;
+}
+#root.sz-tiktok #captionLayer,
+#root.sz-universal #captionLayer {
+  width: 696px;
+}
+#root.sz-tiktok #captionLine,
+#root.sz-universal #captionLine {
+  max-width: 696px;
+}
+
+/* Shared-Object Polarity Morph Bridge Layer (transition: "object_carry") */
+#bridgePropLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+#bridgePropLayer .bridge-prop-inner {
+  position: absolute;
+  left: var(--stage-x);
+  top: var(--stage-top);
+  width: var(--stage-w);
+  height: var(--stage-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+/* Track-Matte Editorial Line Reveals (Vox / NYT Op-Docs / ep002) */
+.tm-clip {
+  display: block;
+  overflow: hidden;
+  padding: 2px 2px 5px;
+  margin-bottom: -3px;
+}
+.tm-line {
+  display: block;
+  will-change: transform, opacity;
+}
+
+/* Organic Physical Rough-Ink Marker Behind Text (Liamrjohnston/article-highlights) */
+.rough-hi-wrap {
+  position: relative;
+  display: inline;
+  z-index: 1;
+}
+.rough-hi-svg {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 4%;
+  width: calc(100% + 12px);
+  height: 92%;
+  z-index: -1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* ep002 Frame-1 Swinging Dark-Slate Hanging Evidence Tag */
+.hanging-tag-wrap {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 11;
+  transform-origin: top center;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.hanging-tag-string {
+  width: 3px;
+  height: 54px;
+  background: linear-gradient(to bottom, #8C5E08, #C99B3B);
+}
+.hanging-tag-card {
+  position: relative;
+  margin-top: -6px;
+  padding: 22px 24px 16px;
+  min-width: 196px;
+  background: #1B2740;
+  color: #FAF7F0;
+  clip-path: polygon(16% 0%, 84% 0%, 100% 24%, 100% 100%, 0% 100%, 0% 24%);
+  box-shadow: 0 14px 28px rgba(14, 18, 28, 0.28);
+  text-align: center;
+}
+.hanging-tag-card::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1.5px dashed rgba(242, 197, 107, 0.42);
+  pointer-events: none;
+}
+.hanging-tag-eyelet {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #F7F3EA;
+  border: 3px solid #D9A74A;
+}
+#root.dark-hud .hanging-tag-eyelet {
+  background: #141F33;
+}
+.hanging-tag-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #FFFFFF;
+  margin-top: 6px;
+}
+.hanging-tag-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #F2C56B;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
+/* 31. SPATIAL_BOARD / CANVAS_TOUR (Continuous 2.1x Drafting-Table Camera World) */
+.spatial-board-viewport {
+  position: relative;
+  width: 100%;
+  height: 760px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--ochre);
+  border-radius: var(--card-radius);
+  background: var(--alt);
+  box-shadow: var(--shadow-lifted);
+}
+.spatial-board-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1680px;
+  height: 980px;
+  transform-origin: 0 0;
+  will-change: transform;
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.sb-node {
+  position: absolute;
+  width: 440px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--ochre);
+  border-radius: var(--card-radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-lifted);
+  transition: none;
+}
+.sb-node.active-focus {
+  border-top-color: var(--accent);
+  box-shadow: 0 18px 36px rgba(18, 26, 42, 0.22);
+}
+.sb-node.dim-bg {
+  opacity: 0.44;
+}
+.sb-pin {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #FAF7F0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
 

@@ -226,13 +226,24 @@ def test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions() -> Non
             {"type": "ticker_tape", "kicker": "TAPE", "title": "Retail Margin", "metric_label": "MARKUP", "metric_value": "15.1X", "narration": "Ticker."},
             {"type": "redacted_memo", "kicker": "MEMO", "title": "Internal Review", "lines": [{"text": "Unit cost stayed $0.38.", "redact": True, "highlight": True}], "narration": "Memo."},
             {"type": "split_evidence", "kicker": "PROOF", "title": "Object Proof", "art_image": str(prop_p), "metric": "15X", "items": [{"label": "Beans", "value": "$0.38"}, {"label": "Retail", "value": "$5.75", "highlight": True}], "narration": "Proof."},
+            {"type": "spatial_board", "kicker": "BOARD", "title": "Drafting Tour", "hanging_tag": "EP. 02",
+             "nodes": [
+                 {"tag": "01 ORIGIN", "title": "Farm Gate", "value": "$0.14", "image": "prop.png", "cutout": True, "x": 380, "y": 290},
+                 {"tag": "02 ROAST", "title": "Cup + Milk", "value": "$0.38", "x": 960, "y": 420},
+                 {"tag": "03 CAFE", "title": "Counter Price", "value": "$5.75", "highlight": True, "x": 1340, "y": 650},
+             ], "narration": "Board."},
         ]
+        # Test relative path resolution on Scene 0 and spatial_board nodes via plan_dir
+        all30[0]["art_image"] = "prop.png"
+        all30[1]["transition"] = "object_carry"
+        all30[1]["hanging_tag"] = {"label": "EXHIBIT A", "sub": "FILED 2026"}
         metas = [{"index": i, "start": i * 2.5, "end": (i + 1) * 2.5, "dur": 2.5,
                   "words": ae.estimate_word_timings("unprecedented pharmaceutical electroencephalography", 2.0, i * 2.5)}
                  for i in range(len(all30))]
-        plan = {"title": "All 30", "theme": "paper", "preset": "exhibit_b", "scenes": all30}
+        plan = {"title": "All 31", "theme": "paper", "preset": "exhibit_b", "scenes": all30}
         audio = {"total": len(all30) * 2.5, "scenes": metas, "events": ae.compute_scene_events(all30, metas), "chunks": ae.build_captions(metas)}
-        assets = wr._prepare_web_assets(plan, tp)
+        assets = wr._prepare_web_assets(plan, tp, plan_dir=tp)
+        assert "cutout:0" in assets and "desk:30:0" in assets, f"Relative plan_dir asset resolution failed: {list(assets.keys())}"
 
         with wr.WebStageSession() as sess:
             assert sess.fonts_ok, "Core fonts (Instrument Serif, IBM Plex Mono, Inter, Newsreader) failed to load in Chromium"
@@ -247,23 +258,31 @@ def test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions() -> Non
                 assert audit["max_hud_spill_px"] == 0 and audit["max_stage_overflow_px"] == 0
             assert len(set(preset_bgs)) >= 5, f"Presets are visually indistinguishable: {preset_bgs}"
 
-            # Verify paper -> noir isolated transition locks root+outgoing to paper pre-midpoint (ZERO 1-frame color-inversion flash!)
-            # and flips cleanly to noir post-midpoint
+            # Verify --safe-zone tiktok narrows stage & clears TikTok right rail (x <= 812)
             plan["preset"] = "exhibit_b"
-            sess.init_stage(plan, audio, assets, mode="video", stage_x=64)
+            sess.init_stage(plan, audio, assets, mode="video", stage_x=64, safe_zone="tiktok")
+            sess.render_frame_jpeg(0, 1.2, forced_scene=0, forced_lt=1.2)
+            tt_audit = sess.audit_safe_zone()
+            assert tt_audit["max_hud_spill_px"] == 0 and tt_audit.get("tiktok_rail_spill_px", 99) == 0, f"TikTok safe-zone spill: {tt_audit}"
+
+            # Verify paper -> noir object_carry transition pins shared prop in #bridgePropLayer pre-midpoint
+            # and flips cleanly to noir post-midpoint with zero 1-frame color-inversion flash
+            sess.init_stage(plan, audio, assets, mode="video", stage_x=64, safe_zone="ig")
             sess.render_frame_jpeg(74, 2.46)  # Scene 0 (paper)
-            sess.render_frame_jpeg(76, 2.53)  # Scene 1 (noir) pre-midpoint (lt=0.03s): outgoing paper + root HUD stay paper!
+            sess.render_frame_jpeg(76, 2.53)  # Scene 1 (noir) pre-midpoint (lt=0.03s): outgoing paper + bridge prop active!
             out_bg_pre = sess._page.evaluate("() => document.getElementById('outgoingLayer').style.getPropertyValue('--bg').trim()")
             root_bg_pre = sess._page.evaluate("() => getComputedStyle(document.getElementById('root')).getPropertyValue('--bg').trim()")
             cap_pre = sess._page.evaluate("() => document.getElementById('captionLine').textContent.trim()")
+            bridge_active = sess._page.evaluate("() => document.getElementById('bridgePropLayer').innerHTML.includes('img')")
             assert out_bg_pre.upper() == "#F7F3EA" and root_bg_pre.upper() == "#F7F3EA" and cap_pre == "", (
                 f"1-frame pre-midpoint color-inversion or caption leak: out={out_bg_pre}, root={root_bg_pre}, cap={cap_pre!r}"
             )
+            assert bridge_active, "object_carry transition did not mount shared prop in #bridgePropLayer"
             sess.render_frame_jpeg(79, 2.64)  # Scene 1 (noir) post-midpoint (lt=0.14s): flips cleanly to noir!
             root_bg_post = sess._page.evaluate("() => getComputedStyle(document.getElementById('root')).getPropertyValue('--bg').trim()")
             assert root_bg_post.upper() == "#141F33", f"Post-midpoint noir switch failed: root={root_bg_post}"
 
-            # Verify all 30 archetypes pass HUD spill == 0, stage overflow == 0, text collisions == 0, beat stamps == 0 missing, and WCAG contrast >= 4.5
+            # Verify all 31 archetypes pass HUD spill == 0, stage overflow == 0, text collisions == 0, beat stamps == 0 missing, and WCAG contrast >= 4.5
             for si in range(len(all30)):
                 sess.render_frame_jpeg(si * 30, si * 2.5 + 1.6, forced_scene=si, forced_lt=1.6)
                 audit = sess.audit_safe_zone()
@@ -288,18 +307,74 @@ def test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions() -> Non
                       return x2Px <= pr.left + 3.0 || x2Px >= pr.right - 3.0;
                     }""")
                     assert pin_ok, "Callout pin leader pierced inside badge pill!"
+                    ht_ok = sess._page.evaluate("() => Boolean(document.querySelector('#stageContent .hanging-tag-wrap'))")
+                    assert ht_ok, "hanging_tag prop did not render on title scene"
                 if all30[si]["type"] == "document_zoom":
                     stamp_txt = sess._page.evaluate("() => document.querySelector('#stageContent .rubber-stamp')?.textContent?.trim() || ''")
                     assert stamp_txt == "NO LAW", f"Centralized beat stamp missing on document_zoom: {stamp_txt!r}"
+                    rough_ok = sess._page.evaluate("() => Boolean(document.querySelector('#stageContent .rough-hi-svg path'))")
+                    assert rough_ok, "Rough physical SVG highlighter missing on document_zoom"
                 if all30[si]["type"] == "newspaper":
                     hl_txt = sess._page.evaluate("() => document.querySelector('#stageContent .clip-card span[style*=\"gradient\"]')?.textContent || ''")
                     assert hl_txt == "AT&T's & Apple's", f"Newspaper ampersand highlight broken: {hl_txt!r}"
+                if all30[si]["type"] == "spatial_board":
+                    sb_ok = sess._page.evaluate("() => document.querySelectorAll('#stageContent .sb-node').length === 3 && Boolean(document.querySelector('#stageContent .hanging-tag-wrap'))")
+                    assert sb_ok, "spatial_board did not render all 3 nodes + hanging_tag"
 
             # Verify Carousel Cover, Closer, and Story Card special renderers
             for mode_name, kind in (("carousel", "carousel_cover"), ("carousel", "carousel_closer"), ("story", "story_card")):
                 sess.init_stage(plan, audio, assets, mode=mode_name, stage_x=128, hide_caps=True, hide_rail=True)
                 raw_png = sess.render_special_png(kind, {"totalSlides": 6})
                 assert len(raw_png) > 10_000
+
+
+def test_v11_audio_backtime_and_hpf_sweep() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        # Create a 6-second custom music fixture with a distinct climax peak at t=4.8s and quiet tail
+        mus_p = tp / "button_track.wav"
+        dur_m = 6.0
+        tm = np.arange(int(dur_m * ae.SR), dtype=np.float32) / ae.SR
+        env_m = np.where((tm >= 4.4) & (tm <= 4.9), 0.72, np.where(tm > 5.0, 0.02, 0.14))
+        sig_m = (np.sin(2 * np.pi * 80.0 * tm) * 0.65 + np.sin(2 * np.pi * 440.0 * tm) * 0.35) * env_m
+        with wave.open(str(mus_p), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(ae.SR)
+            wf.writeframes((np.clip(sig_m, -1, 1) * 32767).astype(np.int16).tobytes())
+
+        scenes = [
+            {"type": "title", "headline": "Intro", "narration": "Intro."},
+            {"type": "title", "theme": "noir", "twist": True, "headline": "Twist", "narration": "Twist."},
+        ]
+        metas = [
+            {"index": 0, "start": 0.0, "end": 2.2, "dur": 2.2, "words": []},
+            {"index": 1, "start": 2.2, "end": 4.0, "dur": 1.8, "words": []},
+        ]
+        bt_bed = ae._load_custom_music_bed(mus_p, 4.0, scenes, metas, loop_mode=True, backtime=True)
+        assert len(bt_bed) == int(4.2 * ae.SR)
+        # Verify pre-twist 260ms silence vacuum is silent
+        i0, i1 = int((2.2 - 0.22) * ae.SR), int((2.2 - 0.02) * ae.SR)
+        assert float(np.sqrt(np.mean(bt_bed[i0:i1] ** 2))) < 1e-4, "Back-timed custom music not silent pre-twist"
+        # Verify back-timing placed the 4.4-4.9s climax near the final second of the 4.0s episode!
+        tail_peak = float(np.max(np.abs(bt_bed[int(2.9 * ae.SR) : int(3.8 * ae.SR)])))
+        early_peak = float(np.max(np.abs(bt_bed[int(0.2 * ae.SR) : int(1.0 * ae.SR)])))
+        assert tail_peak > early_peak * 1.8, f"Back-timed climax did not align to episode tail: tail={tail_peak}, early={early_peak}"
+
+        # Verify HPF sweep attenuates 60Hz bass more than 1200Hz highs right before twist
+        test_bus = np.zeros((int(4.0 * ae.SR), 2), dtype=np.float32)
+        t_b = np.arange(len(test_bus), dtype=np.float32) / ae.SR
+        low_s = np.sin(2 * np.pi * 60.0 * t_b) * 0.4
+        hi_s = np.sin(2 * np.pi * 1200.0 * t_b) * 0.4
+        test_bus[:, 0] = low_s + hi_s
+        test_bus[:, 1] = low_s + hi_s
+        ae._apply_pre_twist_hpf_sweep(test_bus, 2.2)
+        seg_end = test_bus[int(1.70 * ae.SR) : int(1.92 * ae.SR), 0]
+        spec = np.abs(np.fft.rfft(seg_end))
+        freqs = np.fft.rfftfreq(len(seg_end), d=1.0 / ae.SR)
+        low_mag = float(spec[np.argmin(np.abs(freqs - 60.0))])
+        hi_mag = float(spec[np.argmin(np.abs(freqs - 1200.0))])
+        assert low_mag < hi_mag * 0.35, f"Pre-twist HPF sweep did not attenuate 60Hz bass: low={low_mag}, hi={hi_mag}"
 
 
 def test_full_mp4_18_gate_qa_both_web_and_pil() -> None:
@@ -326,12 +401,13 @@ def test_full_mp4_18_gate_qa_both_web_and_pil() -> None:
             wf.writeframes((np.clip(mus_sig, -1, 1) * 32767).astype(np.int16).tobytes())
 
         plan = {
-            "title": "Integration v9", "theme": "paper", "preset": "forensic_mint", "music_mood": "thriller_pulse", "loop": True,
+            "title": "Integration v11", "theme": "paper", "preset": "forensic_mint", "music_mood": "thriller_pulse", "loop": True,
             "computed_values": {"delta": {"expr": "round(5.75 - 0.38, 2)", "expected": 5.37}},
             "social_metadata": {
                 "search_keyword": "hidden",
                 "send_persona": "Partner who checks bank alerts every Friday morning.",
                 "instagram_caption": "Verified hidden line item receipt.",
+                "tiktok_caption": "Hidden bank line item receipt breakdown.",
                 "pinned_comment": "Next topic?",
                 "hashtags": ["#test"],
             },
@@ -347,20 +423,26 @@ def test_full_mp4_18_gate_qa_both_web_and_pil() -> None:
         for backend in ("web", "pil"):
             out_dir = tp / f"out_{backend}"
             out_dir.mkdir()
+            (out_dir / "episode_plan.json").write_text(json.dumps(plan), encoding="utf-8")
             mp4 = mv.render_and_verify(
                 plan, out_dir, voice_wav=vo_p,
                 music_wav=mus_p if backend == "web" else None,
                 make_carousel=True, renderer=backend, workers=1,
+                plan_dir=out_dir, safe_zone="ig", backtime_music=(backend == "web"),
             )
             report = json.loads((out_dir / "qa_report.json").read_text(encoding="utf-8"))
             assert mp4.exists() and report["passed"], f"18-gate QA failed ({backend}): {report}"
             assert len(report["gates"]) == 18 and all(report["gates"].values())
             assert report["metrics"]["renderer"] == backend
+            assert "tiktok_rail_spill_px" in report["metrics"] and report["metrics"]["safe_zone"] == "ig"
             assert (out_dir / "cover.png").exists() and (out_dir / "cover_4x5.png").exists()
             assert (out_dir / "story_card.png").exists()
             assert (out_dir / "transition_sheet.png").exists() and (out_dir / "energy_profile.json").exists()
             assert (out_dir / "carousel" / "slide_01.png").exists() and (out_dir / "post_pack.md").exists()
+            pp_txt = (out_dir / "post_pack.md").read_text(encoding="utf-8")
+            assert "## 1. Instagram Reels" in pp_txt and "## 2. YouTube Shorts" in pp_txt and "## 3. TikTok" in pp_txt
             pkt = gc_mod.build_critic_packet(out_dir)
+            assert pkt["artifacts"].get("champion_parity") and Path(pkt["artifacts"]["champion_parity"]).exists(), "champion_parity.png missing!"
             assert not any(f["severity"] == "BLOCKER" for f in pkt["automated_findings"]), f"Gauntlet blockers ({backend}): {pkt}"
 
 
@@ -371,6 +453,7 @@ def main() -> int:
         test_3bus_audio_6_arrangements_phrase_sync_and_telemetry,
         test_8dim_anti_slop_seo_and_originality_linter,
         test_web_stage_all_30_archetypes_6_presets_and_isolated_transitions,
+        test_v11_audio_backtime_and_hpf_sweep,
         test_full_mp4_18_gate_qa_both_web_and_pil,
     ]
     prev_hist = os.environ.get("VIDEO_AGENT_HISTORY_FILE")
@@ -387,7 +470,7 @@ def main() -> int:
                 os.environ.pop("VIDEO_AGENT_HISTORY_FILE", None)
             else:
                 os.environ["VIDEO_AGENT_HISTORY_FILE"] = prev_hist
-    print(f"\n[ALL {len(tests) + 2} TEST SUITES PASSED — 100% GREEN (v10.0)]")
+    print(f"\n[ALL {len(tests) + 2} TEST SUITES PASSED — 100% GREEN (v11.0)]")
     return 0
 
 

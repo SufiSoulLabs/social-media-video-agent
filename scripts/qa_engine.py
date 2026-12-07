@@ -53,6 +53,7 @@ _DYNAMIC_TYPES = {
     "kinetic_type", "type_slam", "ranking_ladder", "pyramid", "leaderboard",
     "word_act_out", "act_out", "ticker_tape", "market_scroll",
     "redacted_memo", "classified_file", "split_evidence", "object_proof",
+    "spatial_board", "canvas_tour",
 }
 _VISUAL_FOCAL_TYPES = set(_DYNAMIC_TYPES)
 
@@ -136,7 +137,7 @@ def _load_recent_history(history_path: Path, n: int = 5) -> list[dict]:
 
 
 def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
-                  history_path: Path | None = None) -> dict:
+                  history_path: Path | None = None, plan_dir: Path | None = None) -> dict:
     """Score viral readiness & craft (0-100) across 8 dimensions and emit actionable warnings."""
     warns: list[str] = []
     dims = {
@@ -219,11 +220,27 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
             rows_se = sc.get("items") or sc.get("rows") or []
             if met_s and rows_se and str(rows_se[0].get("value") or "").strip().lower() == met_s:
                 deduct("craft", 3, f"scene {idx_s + 1} split_evidence metric '{sc.get('metric')}' duplicates items[0].value (show distinct proof line)")
+        if plan_dir is not None:
+            for ak in ("art_image", "bg_image", "cutout_image", "before_image", "after_image", "left_image", "right_image"):
+                raw_p = sc.get(ak)
+                if raw_p and not str(raw_p).startswith(("http://", "https://", "data:")):
+                    cand = Path(str(raw_p))
+                    if not cand.exists() and not (plan_dir / cand).exists():
+                        deduct("craft", 4, f"scene {idx_s + 1} {ak} file not found: '{raw_p}' (checked cwd and {plan_dir.name}/)")
+            for list_k in ("polaroids", "nodes"):
+                for item in (sc.get(list_k) or []):
+                    if isinstance(item, dict) and item.get("image"):
+                        raw_p = str(item["image"])
+                        if not raw_p.startswith(("http://", "https://", "data:")):
+                            cand = Path(raw_p)
+                            if not cand.exists() and not (plan_dir / cand).exists():
+                                deduct("craft", 3, f"scene {idx_s + 1} {list_k}[].image not found: '{raw_p}'")
 
     ck_raw = str(plan.get("cover_kicker") or "").strip().upper()
     st_raw = str(plan.get("series_tag") or plan.get("series") or "").strip().upper()
-    if ck_raw and st_raw and ck_raw == st_raw:
-        deduct("craft", 2, "cover_kicker repeats series_tag verbatim (use a distinct cover eyebrow or omit cover_kicker)")
+    s0_badge_raw = str((scenes[0].get("badge") if scenes else "") or "").strip().upper()
+    if ck_raw and ((st_raw and ck_raw == st_raw) or (s0_badge_raw and ck_raw == s0_badge_raw)):
+        deduct("craft", 2, "cover_kicker repeats series_tag/scene-1 badge verbatim (use a distinct cover eyebrow or omit cover_kicker)")
 
     if len(scenes) >= 4:
         has_contrast = any(s.get("twist") or (s.get("theme") and s.get("theme") != plan.get("theme", "paper")) for s in scenes)
@@ -285,7 +302,7 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
             if not has_bridge and not (h0_tokens & last_tokens):
                 deduct("loop", 5, "loop=true but closing narration neither bridges into Scene 1 nor echoes a hook keyword")
 
-    # 6. Timing, WPM & 4.5s focal-picture turn discipline (currency-expanded spoken-word accuracy!)
+    # 6. Timing, WPM & 3.8s-4.5s focal-picture turn discipline (currency-expanded spoken-word accuracy!)
     def _spoken_word_count(sc_item: dict) -> int:
         raw_n = strip_pause_tags(str(sc_item.get("narration", "")))
         norm_n = normalize_for_tts(raw_n)
@@ -322,15 +339,17 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         for s in scenes_meta:
             if s["dur"] > 7.2:
                 deduct("pacing", 5, f"scene {s['index'] + 1} holds {s['dur']:.1f}s without a cut (aim <=6.8s)")
-            if s["dur"] > 4.5 and s["index"] < len(scenes):
+            if s["dur"] > 3.8 and s["index"] < len(scenes):
                 sc_i = scenes[s["index"]]
                 st_i = str(sc_i.get("type", "title")).lower()
                 has_turn = bool(
                     sc_i.get("stamp") or sc_i.get("xray") or sc_i.get("callout_pin") or sc_i.get("camera")
-                    or sc_i.get("reveal_word") or sc_i.get("beats") or st_i in _DYNAMIC_TYPES
+                    or sc_i.get("reveal_word") or sc_i.get("beats") or sc_i.get("hanging_tag")
+                    or st_i in _DYNAMIC_TYPES
                 )
                 if not has_turn:
-                    deduct("pacing", 4, f"scene {s['index'] + 1} holds {s['dur']:.1f}s without a focal-picture change <=4.5s (add beats[]/stamp/xray/callout_pin)")
+                    deduct("pacing", 4 if s["dur"] > 4.5 else 2,
+                           f"scene {s['index'] + 1} holds {s['dur']:.1f}s without a mid-scene beat/motion turn (add beats[]/stamp/xray/callout_pin)")
         if len(scenes_meta) >= 4:
             durs = np.array([s["dur"] for s in scenes_meta], dtype=np.float32)
             cv = float(durs.std() / durs.mean()) if durs.mean() > 0 else 0.0
@@ -524,6 +543,7 @@ def verify_render(
     bottom_zone_stds: list[float] | None = None,
     dom_audit: dict | None = None,
     skip_tail_freeze_s: float = 0.0,
+    safe_zone: str = "ig",
 ) -> dict:
     """Run 18 hard broadcast & integrity QA gates (spec, sync, LUFS, cuts, SSIM, UI zones, math, loop/silence, DOM/fonts, Frame-0, beats+DOM stamps, overflow/multi-scene contrast, motion energy, text collisions, Jaccard originality, number grounding)."""
     info = json.loads(run_cmd(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(out_mp4)]))
@@ -549,9 +569,21 @@ def verify_render(
     unmatched_cues = [
         cue for ev in (audio.get("events") or []) for cue in (ev.get("unmatched_cues") or [])
     ]
+    # Compute visual beat-interval cadence variability (seconds stdev between scene/beat cues)
+    beat_times: list[float] = []
+    for s_m, ev_m in zip(audio.get("scenes") or [], audio.get("events") or []):
+        t_st = float(s_m.get("start", 0.0))
+        beat_times.append(t_st)
+        for b in (ev_m.get("beats") or []):
+            beat_times.append(t_st + float(b.get("at_s", 0.0)))
+    beat_times = sorted(set(round(t, 3) for t in beat_times))
+    beat_intervals = [beat_times[i] - beat_times[i - 1] for i in range(1, len(beat_times)) if beat_times[i] - beat_times[i - 1] >= 0.15]
+    beat_interval_stdev_s = round(float(np.std(beat_intervals)), 3) if len(beat_intervals) >= 2 else None
+
     max_stage_overflow = int(da.get("max_stage_overflow_px", 0))
     max_text_collisions = int(da.get("max_text_collisions", 0))
     missing_beat_stamps = int(da.get("missing_beat_stamps", 0))
+    tiktok_rail_spill_px = int(da.get("tiktok_rail_spill_px", 0))
     frame0_contrast = float(da.get("frame0_contrast_ratio", 10.0))
     min_scene_contrast = float(da.get("min_scene_contrast_ratio", frame0_contrast))
     min_stage_fill = float(da.get("min_stage_fill_ratio", 0.65))
@@ -603,6 +635,12 @@ def verify_render(
 
     errors = [k for k, ok in gates.items() if not ok]
     warns = list(plan_eval["warnings"])
+    if not loop_ok:
+        warns.append(f"audio loop-seam edge RMS {edge_db} dBFS > -26.0 dBFS (increase final pause_after_s or loop tail fade)")
+    if not twist_ok:
+        warns.append(f"pre-twist silence window RMS {twist_db} dBFS > -32.0 dBFS (ensure preceding scene has pause_after_s >= 0.30)")
+    if safe_zone == "ig" and tiktok_rail_spill_px > 0:
+        warns.append(f"TikTok right-rail overlap: {tiktok_rail_spill_px}px past x=812 (non-blocking in --safe-zone ig; pass --safe-zone universal for TikTok clearance)")
     if unmatched_cues:
         warns.append(f"unmatched word-sync cues: {', '.join(unmatched_cues[:4])}")
     if missing_beat_stamps > 0:
@@ -645,10 +683,13 @@ def verify_render(
             "social_3mbps_ssim": ssim_3m,
             "max_right_ui_std": round(max_right_std, 2),
             "max_bottom_ui_std": round(max_bottom_std, 2),
+            "safe_zone": safe_zone,
             "max_hud_spill_px": int(da.get("max_hud_spill_px", 0)),
+            "tiktok_rail_spill_px": tiktok_rail_spill_px,
             "max_stage_overflow_px": max_stage_overflow,
             "max_text_collisions": max_text_collisions,
             "missing_beat_stamps": missing_beat_stamps,
+            "beat_interval_stdev_s": beat_interval_stdev_s,
             "max_frozen_hold_s": energy.get("max_frozen_hold_s"),
             "still_pct": energy.get("still_pct"),
             "max_jaccard_similarity": max_jaccard,

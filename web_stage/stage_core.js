@@ -128,6 +128,102 @@
     return out;
   }
 
+  function buildTrackMatteLinesHTML(text, vt, hiDelay, opts = {}) {
+    const raw = String(text || '').trim();
+    if (!raw) return '';
+    // Keep Scene 0 Frame 0 100% settled for instant muted scroll-stop; stagger subsequent scenes cleanly
+    const instant = Boolean(opts.instant);
+    const maxChars = Number(opts.maxLineChars || 26);
+    const words = raw.split(/\s+/);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const plainCur = cur.replace(/\*/g, '');
+      const plainW = w.replace(/\*/g, '');
+      if (cur && (plainCur.length + 1 + plainW.length) > maxChars) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = cur ? `${cur} ${w}` : w;
+      }
+    }
+    if (cur) lines.push(cur);
+    // Preserve paired *...* highlight spans if a line break fell inside one
+    let openStar = false;
+    const balanced = lines.map(ln => {
+      let s = openStar ? `*${ln}` : ln;
+      const cnt = (s.match(/\*/g) || []).length;
+      if (cnt % 2 === 1) {
+        s = `${s}*`;
+        openStar = true;
+      } else {
+        openStar = false;
+      }
+      return s;
+    });
+    return balanced.map((ln, li) => {
+      const sp = instant ? 1 : spring(vt - li * 0.11, 215, 20);
+      const dyPct = (1 - Math.min(1.04, sp)) * 108;
+      const op = instant ? 1 : clamp(sp * 1.6, 0, 1);
+      const inner = buildRichHeadlineHTML(ln, vt, hiDelay, opts);
+      return `<span class="tm-clip"><span class="tm-line" style="transform:translate3d(0,${dyPct.toFixed(1)}%,0);opacity:${op.toFixed(2)};">${inner}</span></span>`;
+    }).join('');
+  }
+
+  function sceneExitFactor(lt, dur, isLastScene) {
+    if (isLastScene || dur < 1.2) return 0;
+    const rem = dur - lt;
+    if (rem >= 0.16) return 0;
+    return easeInOut(clamp((0.16 - rem) / 0.16, 0, 1));
+  }
+
+  function renderRoughHighlightSVG(prog, color = 'rgba(242, 197, 107, 0.54)') {
+    const p = clamp(prog, 0, 1);
+    if (p <= 0.02) return '';
+    const clipRight = ((1 - p) * 100).toFixed(1);
+    return `<svg class="rough-hi-svg" viewBox="0 0 400 44" preserveAspectRatio="none" style="clip-path:inset(0 ${clipRight}% 0 0);">
+      <path d="M 4 9 Q 120 4, 240 8 T 396 6 L 392 38 Q 260 41, 130 37 T 2 40 Z" fill="${color}" />
+      <path d="M 8 14 Q 160 10, 388 13 L 385 33 Q 210 36, 7 34 Z" fill="${color}" opacity="0.45" />
+    </svg>`;
+  }
+
+  function renderCurvedArrowSVG(x1, y1, cx, cy, x2, y2, prog, color = '#C62828', vw = 824, vh = 600) {
+    const p = clamp(prog, 0, 1);
+    if (p <= 0.02) return '';
+    const dash = 700;
+    const off = (dash * (1 - p)).toFixed(1);
+    const ang = Math.atan2(y2 - cy, x2 - cx);
+    const ah = 16;
+    const ax1 = (x2 - ah * Math.cos(ang - 0.5)).toFixed(1);
+    const ay1 = (y2 - ah * Math.sin(ang - 0.5)).toFixed(1);
+    const ax2 = (x2 - ah * Math.cos(ang + 0.5)).toFixed(1);
+    const ay2 = (y2 - ah * Math.sin(ang + 0.5)).toFixed(1);
+    return `<svg viewBox="0 0 ${vw} ${vh}" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;">
+      <path d="M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="14 9" stroke-dashoffset="${off}" opacity="${clamp(p * 1.4, 0, 0.95).toFixed(2)}" />
+      ${p > 0.78 ? `<polygon points="${x2},${y2} ${ax1},${ay1} ${ax2},${ay2}" fill="${color}" />` : ''}
+    </svg>`;
+  }
+
+  function renderHangingTagHTML(tag, lt, isInstant = false) {
+    if (!tag) return '';
+    const title = typeof tag === 'string' ? tag : (tag.title || tag.label || 'FILE #01');
+    const sub = typeof tag === 'object' ? (tag.sub || tag.sublabel || '') : '';
+    const dropP = isInstant ? 1 : spring(lt - 0.05, 195, 16);
+    const swing = Math.cos(lt * 3.1) * Math.exp(-lt * 0.45) * 9.5 + Math.sin(lt * 1.35) * 2.4;
+    const dy = (1 - Math.min(1.06, dropP)) * -84;
+    const posStyle = (typeof tag === 'object' && tag.left != null)
+      ? `left:${Number(tag.left)}px;right:auto;`
+      : '';
+    return `<div class="hanging-tag-wrap depth-front" style="${posStyle}transform:translate3d(0,${dy.toFixed(1)}px,0) rotate(${swing.toFixed(2)}deg);opacity:${clamp(dropP * 1.8, 0, 1).toFixed(2)};">
+      <div class="hanging-tag-string"></div>
+      <div class="hanging-tag-card">
+        <div class="hanging-tag-eyelet"></div>
+        <div class="hanging-tag-title">${esc(title)}</div>
+        ${sub ? `<div class="hanging-tag-sub">${esc(sub)}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
   function iconSVG(kind, size = 18) {
     const s = Number(size) || 18;
     if (kind === 'check') {
@@ -372,6 +468,8 @@
     };
   }
 
+  const FIT_CACHE = new Map();
+
   function applyTransition(idx, lt, scCur, samePol) {
     const outEl = document.getElementById('outgoingLayer');
     const outBg = document.getElementById('outgoingBg');
@@ -379,16 +477,18 @@
     const outContent = document.getElementById('outgoingContent');
     const inEl = document.getElementById('stageViewport');
     const ovEl = document.getElementById('transitionOverlay');
+    const brEl = document.getElementById('bridgePropLayer');
     let kind = String(scCur.transition || (scCur.twist ? 'slash' : 'zoom_cut')).toLowerCase();
     // Never cross-dissolve opposite light<->dark polarities into washed-out mid-gray
     if (!samePol && (kind === 'dissolve' || kind === 'push')) {
       kind = 'slash';
     }
-    const dur = (kind === 'carry' || kind === 'zoom_through') ? 0.24 : 0.20;
+    const dur = kind === 'object_carry' ? 0.26 : ((kind === 'carry' || kind === 'zoom_through') ? 0.24 : 0.20);
 
     if (idx <= 0 || lt >= dur || STATE.mode !== 'video') {
       outEl.style.display = 'none';
       ovEl.style.display = 'none';
+      if (brEl) { brEl.style.display = 'none'; brEl.innerHTML = ''; }
       inEl.classList.remove('opaque-wipe');
       inEl.style.transform = '';
       inEl.style.opacity = '1';
@@ -424,8 +524,29 @@
     outContent.innerHTML = OUTGOING_SNAP.html;
     outContent.style.transform = OUTGOING_SNAP.transform;
     inEl.classList.remove('opaque-wipe');
+    if (brEl) { brEl.style.display = 'none'; brEl.innerHTML = ''; }
 
-    if (kind === 'carry') {
+    if (kind === 'object_carry') {
+      // Shared-Object Polarity Morph: wipe background cleanly underneath while hero cutout stays anchored/glides!
+      const sharedCut = STATE.assets[`cutout:${idx}`] || STATE.assets[`cutout:${idx - 1}`];
+      inEl.classList.add('opaque-wipe');
+      outEl.style.opacity = '1';
+      outEl.style.transform = '';
+      inEl.style.opacity = '1';
+      inEl.style.transform = '';
+      inEl.style.filter = '';
+      inEl.style.clipPath = `inset(0 0 ${((1 - p4) * 100).toFixed(2)}% 0)`;
+      ovEl.style.display = 'block';
+      ovEl.innerHTML = `<div style="position:absolute;left:0;right:0;top:${(p4 * 1920).toFixed(1)}px;height:4px;background:#F2C56B;box-shadow:0 0 14px rgba(242,197,107,0.55);"></div>`;
+      if (brEl && sharedCut) {
+        const liftScale = 1.0 + Math.sin(rawP * Math.PI) * 0.055;
+        const liftY = -Math.sin(rawP * Math.PI) * 14;
+        brEl.style.display = 'flex';
+        brEl.innerHTML = `<div class="bridge-prop-inner" style="transform:translate3d(0,${liftY.toFixed(1)}px,0) scale(${liftScale.toFixed(4)});">
+          <img class="cutout-img" src="${sharedCut}" style="max-height:434px;filter:drop-shadow(0 24px 32px rgba(10,16,28,0.34));" />
+        </div>`;
+      }
+    } else if (kind === 'carry') {
       // Midpoint momentum handoff (zero dual-text overlap)
       if (rawP < 0.45) {
         const op = easeInOut(rawP / 0.45);
@@ -535,18 +656,25 @@
     }
   }
 
-  /* ==================== NON-DESTRUCTIVE AUTO-FIT OVERFLOW GUARD ==================== */
-  function autoFitStage() {
+  /* ==================== NON-DESTRUCTIVE AUTO-FIT OVERFLOW GUARD (MEMOIZED) ==================== */
+  function autoFitStage(cacheKey = null) {
     const stageEl = document.getElementById('stageContent');
     const wrap = stageEl.firstElementChild;
     if (!wrap) return;
+    if (cacheKey && FIT_CACHE.has(cacheKey)) {
+      const cached = FIT_CACHE.get(cacheKey);
+      wrap.style.zoom = cached < 0.999 ? cached.toFixed(4) : '';
+      return;
+    }
     wrap.style.zoom = '';
     const maxH = stageEl.clientHeight || 996;
     const needed = Math.max(stageEl.scrollHeight, wrap.scrollHeight);
+    let ratio = 1.0;
     if (needed > maxH - 4) {
-      const ratio = clamp((maxH - 8) / needed, 0.74, 1.0);
+      ratio = clamp((maxH - 8) / needed, 0.74, 1.0);
       wrap.style.zoom = ratio.toFixed(4);
     }
+    if (cacheKey) FIT_CACHE.set(cacheKey, ratio);
   }
 
   /* ==================== WCAG LUMINANCE CONTRAST CALCULATOR ==================== */
@@ -575,9 +703,11 @@
   /* ==================== PUBLIC DETERMINISTIC API ==================== */
   window.__init = function initStage(payload) {
     STATE = payload;
+    STATE.safeZone = String(payload.safeZone || 'ig').toLowerCase();
     LAST_SCENE_IDX = -1;
     OUTGOING_SNAP = null;
     OUTGOING_SNAP_IDX = -1;
+    FIT_CACHE.clear();
 
     IMG_PRELOAD.length = 0;
     Object.values(payload.assets || {}).forEach(uri => {
@@ -724,12 +854,12 @@
     const samePol = Boolean(prevSc && prevTkey === tkey && !prevBgSrc && !bgSrc);
     let trKind = String(sc.transition || (sc.twist ? 'slash' : 'zoom_cut')).toLowerCase();
     if (!samePol && (trKind === 'dissolve' || trKind === 'push')) trKind = 'slash';
-    const trDur = (trKind === 'carry' || trKind === 'zoom_through') ? 0.24 : 0.20;
+    const trDur = trKind === 'object_carry' ? 0.26 : ((trKind === 'carry' || trKind === 'zoom_through') ? 0.24 : 0.20);
     const trRawP = (STATE.mode === 'video' && idx > 0 && lt < trDur) ? clamp(lt / trDur, 0, 1) : 1;
     const trEaseP = easeOut(trRawP);
     // Lock root theme/HUD/captions to outgoing scene until midpoint swap (eliminates 1-frame +0f color-inversion flash)
     const holdOutgoingVisual = STATE.mode === 'video' && idx > 0 && lt < trDur && (
-      (trKind === 'slash' || trKind === 'page_flip')
+      (trKind === 'slash' || trKind === 'page_flip' || trKind === 'object_carry')
         ? (trEaseP < 0.5)
         : ((trKind === 'zoom_cut' || trKind === 'carry' || trKind === 'zoom_through') ? (trRawP < 0.45) : false)
     );
@@ -738,8 +868,9 @@
     const effAccent = holdOutgoingVisual ? prevAccent : accent;
     const effBgSrc = holdOutgoingVisual ? prevBgSrc : bgSrc;
 
+    const szCls = (STATE.mode === 'video' && (STATE.safeZone === 'tiktok' || STATE.safeZone === 'universal')) ? ` sz-${STATE.safeZone}` : '';
     const root = document.getElementById('root');
-    root.className = `preset-${preset} theme-${effTkey}${effDarkHud ? ' dark-hud' : ''}${Number(STATE.stageX || 64) === 128 ? ' mode-centered' : ''}${STATE.mode === 'cover' ? ' mode-cover' : ''}${STATE.mode === 'carousel' ? ' mode-carousel' : ''}${STATE.mode === 'story' ? ' mode-story' : ''}`;
+    root.className = `preset-${preset} theme-${effTkey}${effDarkHud ? ' dark-hud' : ''}${szCls}${Number(STATE.stageX || 64) === 128 ? ' mode-centered' : ''}${STATE.mode === 'cover' ? ' mode-cover' : ''}${STATE.mode === 'carousel' ? ' mode-carousel' : ''}${STATE.mode === 'story' ? ' mode-story' : ''}`;
     root.style.setProperty('--accent', effAccent);
 
     const bgPhoto = document.getElementById('bgPhoto');
@@ -799,13 +930,15 @@
     }
 
     stageEl.innerHTML = window.__EB.buildSceneHTML(idx, sc, meta, lt, ev, plan, STATE.assets, tkey, accent);
-    // Centralized stamp & beat-stamp overlay so ALL 30 archetypes render stamps identically
+    // Centralized stamp, beat-stamp & ep002 hanging_tag overlays across ALL 31 archetypes
     const beatStamps = getBeats(ev, 'stamp');
     const centralStamps = renderStampHTML(sc, lt, ev, beatStamps);
-    if (centralStamps && stageEl.firstElementChild) {
-      stageEl.firstElementChild.insertAdjacentHTML('beforeend', centralStamps);
+    const hangingHtml = sc.hanging_tag ? renderHangingTagHTML(sc.hanging_tag, lt, idx === 0) : '';
+    if ((centralStamps || hangingHtml) && stageEl.firstElementChild) {
+      stageEl.firstElementChild.insertAdjacentHTML('beforeend', centralStamps + hangingHtml);
     }
-    autoFitStage();
+    const fitKey = STATE.mode === 'video' ? `${idx}:${STATE.safeZone}:${centralStamps ? 1 : 0}` : null;
+    autoFitStage(fitKey);
 
     // Multi-Keyframe 3-Plane 2.5D Parallax Camera Rig + Living Documentary Breathing Motion
     let zoom = 1.0, panX = 0, panY = 0;
@@ -879,7 +1012,7 @@
     applyTransition(idx, lt, sc, samePol);
 
     renderMotes(lt, effDarkHud && !effBgSrc);
-    if (holdOutgoingVisual) {
+    if (holdOutgoingVisual || (STATE.mode === 'video' && idx > 0 && trKind === 'object_carry' && lt < trDur)) {
       document.getElementById('captionLine').innerHTML = '';
     } else {
       renderCaptions(t, meta);
@@ -1014,9 +1147,10 @@
   };
 
   window.__auditSafeZone = function auditSafeZone() {
-    const rightLimit = Number(STATE.stageX || 64) === 128 ? 964 : 914;
+    const isNarrow = STATE && (STATE.safeZone === 'tiktok' || STATE.safeZone === 'universal') && Number(STATE.stageX || 64) !== 128;
+    const rightLimit = Number(STATE.stageX || 64) === 128 ? 964 : (isNarrow ? 806 : 914);
     const bottomLimit = 1385;
-    let maxRight = 0, maxBottom = 0, maxStageOverflow = 0, textCollisions = 0, missingBeatStamps = 0;
+    let maxRight = 0, maxBottom = 0, maxStageOverflow = 0, textCollisions = 0, missingBeatStamps = 0, tiktokRailSpill = 0;
     const violations = [];
 
     const targets = document.querySelectorAll('#masthead, #progressRail, #captionLine');
@@ -1034,6 +1168,9 @@
         const sp = Math.round(r.bottom - bottomLimit);
         maxBottom = Math.max(maxBottom, sp);
         violations.push(`${el.id}:bottom+${sp}px`);
+      }
+      if (r.bottom > 840 && r.right > 780) {
+        tiktokRailSpill = Math.max(tiktokRailSpill, Math.round(r.right - 780));
       }
     });
 
@@ -1062,11 +1199,17 @@
         violations.push(`stageContent:right+${hOver}px`);
       }
       // Measure real visual vertical fill of children inside centered wrap
-      const kids = Array.from(wrap.children).filter(el => !el.classList.contains('rubber-stamp') && el.getBoundingClientRect().height > 2);
+      const kids = Array.from(wrap.children).filter(el => !el.classList.contains('rubber-stamp') && !el.classList.contains('hanging-tag-wrap') && el.getBoundingClientRect().height > 2);
       if (kids.length) {
         const minTop = Math.min(...kids.map(k => k.getBoundingClientRect().top));
         const maxBot = Math.max(...kids.map(k => k.getBoundingClientRect().bottom));
         stageFillRatio = Number(clamp((maxBot - minTop) / Math.max(1, stageRect.height), 0, 1).toFixed(2));
+        kids.forEach(k => {
+          const kr = k.getBoundingClientRect();
+          if (kr.bottom > 840 && kr.right > 812) {
+            tiktokRailSpill = Math.max(tiktokRailSpill, Math.round(kr.right - 812));
+          }
+        });
       }
     }
 
@@ -1114,10 +1257,10 @@
     contrastEls.forEach((el, ci) => {
       const hcs = getComputedStyle(el);
       if (hcs.display === 'none' || hcs.visibility === 'hidden') return;
-      const inCard = Boolean(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof'));
+      const inCard = Boolean(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof, .sb-node'));
       const localBg = (hcs.backgroundColor && hcs.backgroundColor !== 'rgba(0, 0, 0, 0)')
         ? hcs.backgroundColor
-        : (inCard && surfaceBg ? getComputedStyle(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof')).backgroundColor : rootBg);
+        : (inCard && surfaceBg ? getComputedStyle(el.closest('.arch-card, .receipt-card, .memo-card, .split-ev-proof, .sb-node')).backgroundColor : rootBg);
       const ratio = computeContrastRatio(hcs.color, localBg);
       if (ci === 0) contrastRatio = ratio;
       minContrast = Math.min(minContrast, ratio);
@@ -1130,6 +1273,7 @@
       max_stage_overflow_px: maxStageOverflow,
       text_collisions: textCollisions,
       missing_beat_stamps: missingBeatStamps,
+      tiktok_rail_spill_px: tiktokRailSpill,
       right_deadzone_spill_px: maxRight,
       bottom_deadzone_spill_px: maxBottom,
       contrast_ratio: contrastRatio,
@@ -1143,7 +1287,9 @@
     clamp, easeOut, easeInOut, spring, esc, iconSVG,
     resolveThemeKey, isDarkTheme, getAccentColor, getAnnotationStyle,
     getBeats, getActiveBeats,
-    buildRichHeadlineHTML, renderKickerHTML, renderCalloutPinSVG, renderStampHTML, renderArtStageHTML,
+    buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
+    renderRoughHighlightSVG, renderCurvedArrowSVG, renderHangingTagHTML,
+    renderKickerHTML, renderCalloutPinSVG, renderStampHTML, renderArtStageHTML,
     buildSceneHTML: () => '',
   };
 })();

@@ -72,7 +72,21 @@ def is_web_renderer_available() -> tuple[bool, str]:
         return False, str(exc)
 
 
-def _prepare_web_assets(plan: dict, tmp_dir: Path) -> dict[str, str]:
+def _resolve_asset_path(raw: str | Path | None, plan_dir: Path | None = None) -> Path | None:
+    """Resolve an episode asset path relative to plan_dir first, then CWD (never silently drop relative files)."""
+    if not raw:
+        return None
+    p = Path(str(raw))
+    if p.is_absolute():
+        return p if p.exists() else None
+    if plan_dir is not None:
+        cand = plan_dir / p
+        if cand.exists():
+            return cand
+    return p if p.exists() else None
+
+
+def _prepare_web_assets(plan: dict, tmp_dir: Path, plan_dir: Path | None = None) -> dict[str, str]:
     """Pre-compute CIE-Lab flood-fill cutouts, Sobel Gold X-Ray twins, and cropped plates as local file:// URIs."""
     adir = tmp_dir / "_web_assets"
     adir.mkdir(parents=True, exist_ok=True)
@@ -83,50 +97,59 @@ def _prepare_web_assets(plan: dict, tmp_dir: Path) -> dict[str, str]:
         im.save(p, format="PNG")
         return p.resolve().as_uri()
 
-    if plan.get("cover_image") and Path(plan["cover_image"]).exists():
-        cov_cut, _ = load_cutout_plate(plan["cover_image"], 760, 460)
+    cov_p = _resolve_asset_path(plan.get("cover_image"), plan_dir)
+    if cov_p is not None:
+        cov_cut, _ = load_cutout_plate(cov_p, 760, 460)
         uri_map["cover:hero"] = save_uri(cov_cut, "cover_hero.png")
 
     for i, sc in enumerate(plan.get("scenes", [])):
-        if sc.get("bg_image") and Path(sc["bg_image"]).exists():
-            im = load_cover_plate(sc["bg_image"], int(W * 1.08), int(H * 1.08), gradient_scrim=False)
+        bg_p = _resolve_asset_path(sc.get("bg_image"), plan_dir)
+        if bg_p is not None:
+            im = load_cover_plate(bg_p, int(W * 1.08), int(H * 1.08), gradient_scrim=False)
             uri_map[f"bg:{i}"] = save_uri(im, f"bg_{i}.png")
 
-        cut_path = sc.get("cutout_image")
-        art_path = sc.get("art_image")
+        cut_p = _resolve_asset_path(sc.get("cutout_image"), plan_dir)
+        art_p = _resolve_asset_path(sc.get("art_image"), plan_dir)
         st_l = str(sc.get("type", "")).lower()
         wants_xray = bool(sc.get("xray") or any(str(b.get("action", "")).lower() == "xray" for b in (sc.get("beats") or [])))
-        if cut_path and Path(cut_path).exists():
-            cut, _ = load_cutout_plate(cut_path, 760, 460)
+        if cut_p is not None:
+            cut, _ = load_cutout_plate(cut_p, 760, 460)
             uri_map[f"cutout:{i}"] = save_uri(cut, f"cut_{i}.png")
             if wants_xray:
                 uri_map[f"xray:{i}"] = save_uri(make_xray_twin(cut), f"xray_{i}.png")
-        elif art_path and Path(art_path).exists():
+        elif art_p is not None:
             if sc.get("cutout") or st_l in ("exploded_view", "layered_anatomy", "split_evidence", "object_proof"):
-                cut, _ = load_cutout_plate(art_path, 760, 460)
+                cut, _ = load_cutout_plate(art_p, 760, 460)
                 uri_map[f"cutout:{i}"] = save_uri(cut, f"cut_{i}.png")
                 if wants_xray:
                     uri_map[f"xray:{i}"] = save_uri(make_xray_twin(cut), f"xray_{i}.png")
             else:
-                art = load_cover_plate(art_path, int(804 * 1.08), int(460 * 1.08), gradient_scrim=False)
+                art = load_cover_plate(art_p, int(804 * 1.08), int(460 * 1.08), gradient_scrim=False)
                 uri_map[f"art:{i}"] = save_uri(art, f"art_{i}.png")
                 if wants_xray:
                     uri_map[f"xray:{i}"] = save_uri(make_xray_twin(art), f"xray_{i}.png")
 
         for key in ("before_image", "after_image"):
-            if sc.get(key) and Path(sc[key]).exists():
-                im = load_cover_plate(sc[key], 804, 540, gradient_scrim=False)
+            kp = _resolve_asset_path(sc.get(key), plan_dir)
+            if kp is not None:
+                im = load_cover_plate(kp, 804, 540, gradient_scrim=False)
                 uri_map[f"{key.split('_')[0]}:{i}"] = save_uri(im, f"{key}_{i}.png")
 
         for side_key, out_k in (("left_image", "left_cut"), ("right_image", "right_cut")):
-            if sc.get(side_key) and Path(sc[side_key]).exists():
-                cut_im, _ = load_cutout_plate(sc[side_key], 320, 220)
+            sp = _resolve_asset_path(sc.get(side_key), plan_dir)
+            if sp is not None:
+                cut_im, _ = load_cutout_plate(sp, 320, 220)
                 uri_map[f"{out_k}:{i}"] = save_uri(cut_im, f"{out_k}_{i}.png")
 
-        for di, item in enumerate((sc.get("polaroids") or sc.get("items") or [])[:3]):
-            if isinstance(item, dict) and item.get("image") and Path(item["image"]).exists():
-                im = load_cover_plate(item["image"], 480, 400, gradient_scrim=False)
-                uri_map[f"desk:{i}:{di}"] = save_uri(im, f"desk_{i}_{di}.png")
+        for di, item in enumerate((sc.get("polaroids") or sc.get("items") or sc.get("nodes") or [])[:4]):
+            if isinstance(item, dict):
+                ip = _resolve_asset_path(item.get("image"), plan_dir)
+                if ip is not None:
+                    if item.get("cutout"):
+                        im, _ = load_cutout_plate(ip, 440, 340)
+                    else:
+                        im = load_cover_plate(ip, 480, 400, gradient_scrim=False)
+                    uri_map[f"desk:{i}:{di}"] = save_uri(im, f"desk_{i}_{di}.png")
 
     return uri_map
 
@@ -234,7 +257,8 @@ class WebStageSession:
     def init_stage(self, plan: dict, audio: dict, assets: dict[str, str],
                    mode: str = "video", stage_x: int = 64,
                    hide_caps: bool = False, hide_rail: bool = False, hide_masthead: bool = False,
-                   carousel_total: int | None = None, carousel_slide_num: int | None = None) -> None:
+                   carousel_total: int | None = None, carousel_slide_num: int | None = None,
+                   safe_zone: str = "ig") -> None:
         slim_audio = {
             "total": audio["total"],
             "scenes": audio["scenes"],
@@ -246,7 +270,7 @@ class WebStageSession:
             {
                 "plan": plan, "audio": slim_audio, "assets": assets, "mode": mode,
                 "stageX": stage_x, "hideCaps": hide_caps, "hideRail": hide_rail, "hideMasthead": hide_masthead,
-                "carouselTotal": carousel_total, "carouselSlideNum": carousel_slide_num,
+                "carouselTotal": carousel_total, "carouselSlideNum": carousel_slide_num, "safeZone": safe_zone,
             },
         )
         self._page.evaluate("""() => Promise.all(
@@ -297,8 +321,13 @@ class WebStageSession:
 
 def _render_chunk_worker(args: tuple) -> dict:
     """Worker process encoding a contiguous [f_start, f_end) frame range to a lossless-concat H.264 chunk."""
-    (chunk_idx, f_start, f_end, chunk_mp4, plan, slim_audio, assets,
-     hide_caps, sample_indices, cut_check_frames, trans_strip_frames, beat_audit_frames, blur_frames, lut_path_str, collect_qa) = args
+    if len(args) == 16:
+        (chunk_idx, f_start, f_end, chunk_mp4, plan, slim_audio, assets,
+         hide_caps, sample_indices, cut_check_frames, trans_strip_frames, beat_audit_frames, blur_frames, lut_path_str, collect_qa, safe_zone) = args
+    else:
+        (chunk_idx, f_start, f_end, chunk_mp4, plan, slim_audio, assets,
+         hide_caps, sample_indices, cut_check_frames, trans_strip_frames, beat_audit_frames, blur_frames, lut_path_str, collect_qa) = args
+        safe_zone = "ig"
     metas = slim_audio["scenes"]
 
     qa_thumbs_bytes: list[tuple[float, bytes]] = []
@@ -315,6 +344,7 @@ def _render_chunk_worker(args: tuple) -> dict:
     max_stage_overflow = 0
     max_text_collisions = 0
     missing_beat_stamps = 0
+    tiktok_rail_spill = 0
     dom_violations: list[str] = []
 
     vf_chain = "eq=contrast=1.03:gamma=0.99:saturation=0.98"
@@ -324,7 +354,7 @@ def _render_chunk_worker(args: tuple) -> dict:
 
     with WebStageSession() as sess:
         fonts_ok = sess.fonts_ok
-        sess.init_stage(plan, slim_audio, assets, mode="video", stage_x=64, hide_caps=hide_caps, hide_rail=False)
+        sess.init_stage(plan, slim_audio, assets, mode="video", stage_x=64, hide_caps=hide_caps, hide_rail=False, safe_zone=safe_zone)
 
         proc = subprocess.Popen(
             [
@@ -375,6 +405,7 @@ def _render_chunk_worker(args: tuple) -> dict:
                         max_stage_overflow = max(max_stage_overflow, int(audit.get("max_stage_overflow_px", 0)))
                         max_text_collisions = max(max_text_collisions, int(audit.get("text_collisions", 0)))
                         missing_beat_stamps += int(audit.get("missing_beat_stamps", 0))
+                        tiktok_rail_spill = max(tiktok_rail_spill, int(audit.get("tiktok_rail_spill_px", 0)))
                         min_scene_contrast = min(min_scene_contrast, float(audit.get("min_contrast_ratio", 10.0)))
                         min_stage_fill = min(min_stage_fill, float(audit.get("stage_fill_ratio", 0.65)))
                         if audit.get("violations"):
@@ -406,7 +437,8 @@ def _render_chunk_worker(args: tuple) -> dict:
         "frame0_contrast": frame0_contrast, "min_scene_contrast": min_scene_contrast,
         "min_stage_fill": min_stage_fill, "max_hud_spill": max_hud_spill,
         "max_stage_overflow": max_stage_overflow, "max_text_collisions": max_text_collisions,
-        "missing_beat_stamps": missing_beat_stamps, "dom_violations": dom_violations,
+        "missing_beat_stamps": missing_beat_stamps, "tiktok_rail_spill": tiktok_rail_spill,
+        "dom_violations": dom_violations,
     }
 
 
@@ -450,7 +482,7 @@ def _concat_chunks_ffmpeg(chunk_paths: list[str | Path], target_mp4: Path, maste
 def render_web_episode(
     plan: dict, audio: dict, out_dir: Path,
     make_carousel: bool = True, clean_video: bool = False, workers: int | None = None,
-    body_out_mp4: Path | None = None,
+    body_out_mp4: Path | None = None, plan_dir: Path | None = None, safe_zone: str = "ig",
 ) -> dict:
     """Render full 1080x1920 30fps MP4 (w/ 33^3 LUT), covers, Story card, carousel & DOM telemetry."""
     t_start = time.monotonic()
@@ -501,8 +533,14 @@ def render_web_episode(
         except Exception:
             lut_path_str = ""
 
-    n_workers = workers if workers is not None else min(4, max(1, os.cpu_count() or 1))
-    if total_frames < 120:
+    cpu_n = max(1, os.cpu_count() or 1)
+    if workers is not None:
+        n_workers = max(1, int(workers))
+    elif total_frames >= 150:
+        n_workers = min(6, cpu_n)
+    elif total_frames >= 60 and len(metas) >= 2:
+        n_workers = min(2, cpu_n)
+    else:
         n_workers = 1
 
     # Optional splice point after Scene 0->1 transition finishes (+8f) for 10x faster --hook-variants
@@ -515,7 +553,7 @@ def render_web_episode(
     carousel_paths: list[Path] = []
     with tempfile.TemporaryDirectory() as td:
         tp = Path(td)
-        assets = _prepare_web_assets(plan, tp)
+        assets = _prepare_web_assets(plan, tp, plan_dir=plan_dir)
 
         def _encode_video_pass(target_mp4: Path, hide_caps: bool, collect_qa: bool, save_body: Path | None = None) -> dict:
             ranges = _chunk_ranges(total_frames, n_workers, metas, force_split_frame=body_split_frame if save_body else None)
@@ -524,7 +562,7 @@ def render_web_episode(
                     wi, f0, f1, tp / f"chunk_{'c' if hide_caps else 'm'}_{wi}.mp4",
                     plan, slim_audio, assets, hide_caps, sample_indices, cut_check_frames,
                     trans_strip_frames if collect_qa else {}, beat_audit_frames if collect_qa else set(),
-                    blur_frames, lut_path_str, collect_qa,
+                    blur_frames, lut_path_str, collect_qa, safe_zone,
                 )
                 for wi, (f0, f1) in enumerate(ranges)
             ]
@@ -566,6 +604,7 @@ def render_web_episode(
                 "max_stage_overflow": max((r["max_stage_overflow"] for r in results), default=0),
                 "max_text_collisions": max((r["max_text_collisions"] for r in results), default=0),
                 "missing_beat_stamps": sum(int(r["missing_beat_stamps"]) for r in results),
+                "tiktok_rail_spill": max((int(r.get("tiktok_rail_spill", 0)) for r in results), default=0),
                 "dom_violations": sorted({v for r in results for v in r["dom_violations"]})[:10],
             }
 
@@ -583,8 +622,11 @@ def render_web_episode(
                     cov_s0["title"] = plan["cover_title"]
                 ck = str(plan.get("cover_kicker") or "").strip()
                 st_norm = str(plan.get("series_tag") or plan.get("series") or "").strip().upper()
-                if ck and ck.upper() != st_norm:
+                badge_norm = str(cov_s0.get("badge") or "").strip().upper()
+                if ck and ck.upper() not in (st_norm, badge_norm):
                     cov_s0["kicker"] = ck
+                elif ck and ck.upper() == badge_norm:
+                    cov_s0.pop("kicker", None)
                 cover_plan["scenes"] = [cov_s0, *plan["scenes"][1:]]
 
             sess.init_stage(cover_plan, slim_audio, assets, mode="cover", stage_x=64, hide_caps=True, hide_rail=True)
@@ -647,6 +689,8 @@ def render_web_episode(
             "max_stage_overflow_px": main_res["max_stage_overflow"],
             "max_text_collisions": main_res["max_text_collisions"],
             "missing_beat_stamps": main_res["missing_beat_stamps"],
+            "tiktok_rail_spill_px": main_res["tiktok_rail_spill"],
+            "safe_zone": safe_zone,
             "frame0_contrast_ratio": main_res["frame0_contrast"],
             "min_scene_contrast_ratio": round(main_res["min_scene_contrast"], 2),
             "min_stage_fill_ratio": round(main_res["min_stage_fill"], 2),
@@ -659,7 +703,7 @@ def render_web_episode(
 
 def render_hook_variant_web(
     v_plan: dict, v_audio: dict, body_mp4: Path, out_mp4: Path, out_cover_4x5: Path,
-    base_res: dict,
+    base_res: dict, plan_dir: Path | None = None, safe_zone: str = "ig",
 ) -> dict:
     """Fast Scene-0-only hook-variant renderer: renders only [0, s1_start+8f), stream-copies body_mp4 (~10x faster)."""
     metas = v_audio["scenes"]
@@ -688,11 +732,11 @@ def render_hook_variant_web(
 
     with tempfile.TemporaryDirectory() as td:
         tp = Path(td)
-        assets = _prepare_web_assets(v_plan, tp)
+        assets = _prepare_web_assets(v_plan, tp, plan_dir=plan_dir)
         head_mp4 = tp / "head_s0.mp4"
         h_res = _render_chunk_worker((
             0, 0, head_end, head_mp4, v_plan, slim_audio, assets, False,
-            sample_indices, cut_check_frames, {}, set(), set(), lut_path_str, True,
+            sample_indices, cut_check_frames, {}, set(), set(), lut_path_str, True, safe_zone,
         ))
         chunks = [head_mp4, body_mp4] if (body_mp4.exists() and head_end < total_frames) else [head_mp4]
         _concat_chunks_ffmpeg(chunks, out_mp4, Path(v_audio["master"]), tp, "hv")
@@ -714,6 +758,8 @@ def render_hook_variant_web(
             "max_stage_overflow_px": max(h_res["max_stage_overflow"], int(base_da.get("max_stage_overflow_px", 0))),
             "max_text_collisions": max(h_res["max_text_collisions"], int(base_da.get("max_text_collisions", 0))),
             "missing_beat_stamps": h_res["missing_beat_stamps"] + int(base_da.get("missing_beat_stamps", 0)),
+            "tiktok_rail_spill_px": max(int(h_res.get("tiktok_rail_spill", 0)), int(base_da.get("tiktok_rail_spill_px", 0))),
+            "safe_zone": safe_zone,
             "frame0_contrast_ratio": h_res["frame0_contrast"],
             "min_scene_contrast_ratio": min(h_res["min_scene_contrast"], float(base_da.get("min_scene_contrast_ratio", 10.0))),
             "fonts_loaded": bool(h_res["fonts_ok"] and base_da.get("fonts_loaded", True)),
