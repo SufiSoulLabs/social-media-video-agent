@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
 """Executable 0-to-100,000 Followers in < 60 Days Growth Operating System CLI (v15.0).
 
-Closed-loop growth automation (12 high-leverage commands):
+Closed-loop growth automation (7 high-ROI commands):
   init            Scaffold voice.md, 60-day series_calendar.json (3 curated presets & milestones),
                   hook_swipe_file.md, performance_log.jsonl, topic_backlog.json, outliers.jsonl
   mine-outliers   Fetch competitor YouTube channel OR search query videos via yt-dlp (--channel / --query),
                   compute median multiplier (--min-mult / --min-ratio), optionally extract real 0-3s spoken
                   hooks from auto-captions, and score distinct topic dimensions into topic_backlog.json
   hook-lab        Generate & 4-Axis rubric-score all 12 viral hook families (zero TODO_ injection)
-  draft-skeleton  Scaffold anti-template episode_plan.json (+ resurface slide-2 fields & art_prompts.md)
   log             Record real IG/YT/TT Insights (with retention curve --r3s/--r10s/--r50pct/--r100pct,
                   --comments, --profile-visits, --dm-triggers, --is-trial isolation, --likes, --window),
                   map drop_second to exact scene, and auto-populate hook_swipe_file.md
-  log-ab          Statistical Trial Reel A/B two-proportion Bonferroni z-test (reach >= 1000 guard)
   diagnose        Rank Main-Grid pillars/hooks/platforms (isolating Trial Reels), Dual-Reach health,
                   piecewise 60d pace, retention cliff archetypes, format-fatigue decay, & weekly_postmortem.md
-  rebalance       Dynamically reweight planned series_calendar.json slots toward winning pillars (70/20/10)
   remix-winners   2026 Scheduled Trial Reels re-release engine: select top winners, exclude tested hook
                   families, and emit executable ready-to-render remix episode_plan.json files
-  grid-preview    Fast PIL 3x3 mobile Instagram 4:5 profile cohesion mockup (1080x1680) with Paper vs
-                  Noir polarity ratio footer
-  series-arc      Scaffold a linked 3-part binge mini-series (_pt1/_pt2/_pt3) with clean human-readable
-                  teasers/comments, rotated 3 curated presets, & series_arcs.json index
-  batch           Unattended weekly batch lint/render (with --safe-zone & --capture-format passthrough,
-                  corrupt-JSON blocking, & art_video-aware media-mtime cache)
+  batch           Unattended weekly batch lint/render (with --safe-zone passthrough, corrupt-JSON
+                  blocking, & media-mtime cache)
   --self-test     Deterministic end-to-end verification
 """
 
@@ -57,7 +50,6 @@ from studio_common import (
 
 MAKE_VIDEO = Path(__file__).resolve().parent / "make_video.py"
 GAUNTLET_CRITIC = Path(__file__).resolve().parent / "gauntlet_critic.py"
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 _STOPWORDS = {
     "why", "how", "what", "when", "where", "who", "the", "a", "an", "your", "our", "their",
@@ -90,7 +82,7 @@ _HOOK_LABEL_TO_FAMILY = {
 }
 
 _MEDIA_REF_KEYS = (
-    "art_image", "art_video", "bg_image", "cutout_image", "music_wav",
+    "art_image", "bg_image", "cutout_image", "music_wav",
     "before_image", "after_image", "left_image", "right_image", "image", "voice_wav",
 )
 
@@ -262,8 +254,8 @@ def cmd_init(workspace: Path, handle: str, niche: str, voice: str = "documentary
             f"- **Niche & Contrarian POV:** {niche}\n"
             f"- **60-Day Target:** 100,000 followers across IG Reels + YT Shorts + TikTok (60 episodes + 30 carousels + 20 Trial Reel A/B tests)\n"
             f"- **60-Day Milestones:** Day 14 → `3,000` | Day 30 → `20,000` | Day 45 → `55,000` | Day 60 → `100,000`\n"
-            f"- **Signature Visual Identity:** Exhibit B Apex Cinema {STUDIO_VERSION} — Chromium 2.5D HTML5/SVG/CSS-3D broadcast stage, damped spring motion physics (`motion.js`), 80% sunlit cotton paper (`#F7F3EA`/`#EFE9DC`) + 20% luminous Prussian-Slate Noir (`#141F33`/`#1E2A42`), bundled `Instrument Serif` + `IBM Plex Mono` + `Inter` + `Newsreader`, 18 canonical archetypes, Natural Earth 110m cartography, word-synced `beats[]`, and 3 curated aesthetic worlds (`exhibit_b`, `cartography`, `terminal_noir`).\n"
-            f"- **Voice & 3-Bus Audio:** `{voice}` (default `$0/mo` Azure Neural Documentary w/ native millisecond `WordBoundary` capture + MultilingualNeural micro-pitch gravity, optional offline `kokoro-onnx` / `faster-whisper` / ElevenLabs / OpenAI or `--voice-wav`), 3-bus isolated Voice/Music/Foley mixing, `260 ms` `-120 dBFS` pre-twist silence drop, unresolved dominant loop coda.\n"
+            f"- **Signature Visual Identity:** Exhibit B Apex Cinema {STUDIO_VERSION} — Chromium 2.5D HTML5/SVG/CSS-3D broadcast stage, damped spring motion physics (`motion.js`), 80% sunlit cotton paper (`#F7F3EA`/`#EFE9DC`) + 20% luminous Prussian-Slate Noir (`#141F33`/`#1E2A42`), bundled `Instrument Serif` + `IBM Plex Mono` + `Inter` + `Newsreader`, 12 canonical archetypes, Natural Earth 110m cartography, word-synced `beats[]`, and 3 curated aesthetic worlds (`exhibit_b`, `cartography`, `terminal_noir`).\n"
+            f"- **Voice & 3-Bus Audio:** `{voice}` (default `$0/mo` Azure Neural Documentary w/ native millisecond `WordBoundary` capture or `--voice-wav`), 3-bus isolated Voice/Music/Foley mixing, `260 ms` `-120 dBFS` pre-twist silence drop, unresolved dominant loop coda.\n"
             f"- **Editorial Integrity:** 100% verified exact math (`computed_values`), zero AI-slop clichés, crisp Grade 5.5–8.5 spoken prose, `<= 4.5s` focal-picture turns, explicit `send_persona` DM-share reflex.\n"
             f"- **Eyebrow:** `EXHIBIT B // <PILLAR>` | **Bio Line 1 (<60 chars):** 35-second forensic motion essays on {niche.lower()}.\n"
             f"- **Bio Line 2:** Exact math. Quiet receipts. New dossier daily ↓\n\n"
@@ -358,7 +350,7 @@ def _merge_backlog(workspace: Path, ranked: list[dict]) -> list[dict]:
 
 def _infer_pillar_and_hook(niche_name: str, topic: str, archetypes: str = "") -> tuple[str, str]:
     blob = f"{niche_name} {topic} {archetypes}".lower()
-    if any(k in blob for k in ("receipt", "fee", "cost", "markup", "bill", "waterfall", "statement_shock", "price", "tax", "latte", "rent", "subscription")):
+    if any(k in blob for k in ("receipt", "fee", "cost", "markup", "bill", "waterfall", "receipt_tear", "price", "tax", "latte", "rent", "subscription")):
         return "Receipt / Teardown", "Hidden Cost Receipt"
     if any(k in blob for k in ("never", "myth", "actually", "beat", "worse", "isn't", "aren't", "paradox", "reversal", "illusion", "rare")):
         return "Contrarian Reversal", "Counter-Intuitive Reversal"
@@ -608,13 +600,13 @@ def diagnose_episode(row: dict) -> tuple[str, str]:
     if plat == "yt":
         v_rate = float(viewed_pct) if viewed_pct is not None else hold3s
         if v_rate < 72.0:
-            return "HOOK_LEAK", "YT Viewed-vs-Swiped < 72%: switch Frame 0 to match_cut or bold cutout/statement_shock, cut headline <=7 words, cut Scene 1 <=2.6s."
+            return "HOOK_LEAK", "YT Viewed-vs-Swiped < 72%: switch Frame 0 to match_cut or bold cutout/receipt_tear, cut headline <=7 words, cut Scene 1 <=2.6s."
         if avg_w < 80.0:
             return "RETENTION_LEAK", f"YT APV < 80%{drop_hint}: tighten total runtime to 28-40s, add mid-scene beats[]/waterfall/document_zoom, lock seamless loop."
         if views >= 20_000 and follow_pct < 0.45:
             return "FUNNEL_LEAK", "YT high reach, low sub conv: sharpen numbered series_tag + Part 2 pinned comment + distinct preset identity."
         if v_rate >= 78.0 and avg_w >= 100.0:
-            return "BREAKOUT_WINNER", "YT BREAKOUT WINNER: scaffold a 3-part sequel via growth_ops.py series-arc, run remix-winners, and cross-launch IG 4:5 carousel!"
+            return "BREAKOUT_WINNER", "YT BREAKOUT WINNER: ship a 3-part sequel, run remix-winners, and cross-launch IG 4:5 carousel!"
         if v_rate >= 75.0 and avg_w >= 90.0:
             return "VIRAL_CONTENDER", "YT strong contender: test 2 alternate hooks via --hook-variants to push APV past 105%."
         return "SOLID_PERFORMER", "YT healthy baseline: tighten Scene 1->2 causal tension and test --hook-variants."
@@ -629,20 +621,20 @@ def diagnose_episode(row: dict) -> tuple[str, str]:
         if views >= 20_000 and follow_pct < 0.45:
             return "FUNNEL_LEAK", "TikTok high reach, low follows: lock visible series_tag + Bio promise + Part 2 pinned comment."
         if sends_pct >= 2.0 and avg_w >= 88.0:
-            return "BREAKOUT_WINNER", "TIKTOK BREAKOUT WINNER: scaffold a sequel via growth_ops.py series-arc and publish TikTok Photo Mode carousel!"
+            return "BREAKOUT_WINNER", "TIKTOK BREAKOUT WINNER: ship a sequel and publish TikTok Photo Mode carousel!"
         return "SOLID_PERFORMER", "TikTok healthy baseline: test alternate search-intent hook via --hook-variants."
 
     # Default: Instagram Reels (Mosseri 2026: Watch Time + Sends/Reach + Likes/Reach)
     if hold3s < 64.0 or (viewed_pct is not None and float(viewed_pct) < 70.0):
-        return "HOOK_LEAK", "Filter 1/2 failed: switch Frame 0 to match_cut or bold gouache cutout/statement_shock, cut headline <=7 words, cut Scene 1 <=2.6s, run --hook-variants Trial Reels."
+        return "HOOK_LEAK", "Filter 1/2 failed: switch Frame 0 to match_cut or bold gouache cutout/receipt_tear, cut headline <=7 words, cut Scene 1 <=2.6s, run --hook-variants Trial Reels."
     if avg_w < 68.0:
         return "RETENTION_LEAK", f"Mid-video drop{drop_hint}: cap holds <=4.2s, inject word-synced beats[]/xray/waterfall/race_counter, flip Act 3 to noir + twist:true, tighten seamless loop."
     if sends_pct < 1.3:
-        return "SEND_LEAK", "Strong watch time, weak DM share trigger: sharpen everyday villain + send_persona, anchor Act 2-3 on screenshotable statement_shock/waterfall/document_zoom proof."
+        return "SEND_LEAK", "Strong watch time, weak DM share trigger: sharpen everyday villain + send_persona, anchor Act 2-3 on screenshotable receipt_tear/waterfall/document_zoom proof."
     if views >= 20_000 and follow_pct < 0.50:
         return "FUNNEL_LEAK", "High reach, low follows: enforce visible series_tag (EXHIBIT B // XX), sharpen Bio promise, pin top 3 series Reels, cross-link Part 2 in pinned comment."
     if sends_pct >= 2.2 and avg_w >= 88.0:
-        return "BREAKOUT_WINNER", "WINNER: queue a sequel arc via growth_ops.py series-arc, run remix-winners for 72h Trial Reels, and publish 4:5 companion carousel at T+24h!"
+        return "BREAKOUT_WINNER", "WINNER: ship a sequel, run remix-winners for 72h Trial Reels, and publish 4:5 companion carousel at T+24h!"
     if sends_pct >= 1.6 and avg_w >= 80.0:
         return "VIRAL_CONTENDER", "Strong contender: spin 2 Trial Reel hooks (--hook-variants) to push Sends/Reach past 2.5%."
     return "SOLID_PERFORMER", "Healthy metrics: test 2 alternate hooks via --hook-variants and sharpen Act-3 proof visual."
@@ -798,109 +790,8 @@ def cmd_log(workspace: Path, args: argparse.Namespace, quiet: bool = False) -> d
     return row
 
 
-def _two_prop_ztest(n1: int, x1: int, n2: int, x2: int) -> tuple[float, float]:
-    """Two-sided pooled two-proportion z-test returning (z_score, p_value)."""
-    if n1 <= 0 or n2 <= 0:
-        return 0.0, 1.0
-    p1 = x1 / n1
-    p2 = x2 / n2
-    p_pool = (x1 + x2) / (n1 + n2)
-    se = math.sqrt(max(1e-12, p_pool * (1.0 - p_pool) * (1.0 / n1 + 1.0 / n2)))
-    z = (p2 - p1) / se
-    p_val = math.erfc(abs(z) / math.sqrt(2.0))
-    return round(z, 3), round(p_val, 5)
 
 
-def cmd_log_ab(
-    workspace: Path,
-    episode: str,
-    control: str,
-    variants: list[str],
-    metric: str = "sends",
-    alpha: float = 0.05,
-    min_reach: int = 1000,
-    quiet: bool = False,
-) -> dict:
-    """Run Bonferroni-corrected two-proportion z-test on Trial Reel A/B variants with reach >= 1000 guard."""
-    safe_ep = _safe_episode_id(episode)
-
-    def _parse_ctrl(spec: str) -> tuple[int, int]:
-        parts = [p.strip() for p in str(spec or "").split(":")]
-        if len(parts) != 2:
-            raise ValueError(f"--control must be REACH:SUCCESSES (e.g. 2000:40), got {spec!r}")
-        n, x = int(parts[0]), int(parts[1])
-        if n <= 0 or x < 0 or x > n:
-            raise ValueError(f"Invalid --control counts: reach={n}, successes={x}")
-        return n, x
-
-    def _parse_var(spec: str) -> tuple[str, int, int]:
-        parts = [p.strip() for p in str(spec or "").split(":")]
-        if len(parts) != 3:
-            raise ValueError(f"--variant must be LABEL:REACH:SUCCESSES (e.g. v1_loss:2000:72), got {spec!r}")
-        lbl, n, x = parts[0], int(parts[1]), int(parts[2])
-        if not lbl or n <= 0 or x < 0 or x > n:
-            raise ValueError(f"Invalid --variant spec: {spec!r}")
-        return lbl, n, x
-
-    c_n, c_x = _parse_ctrl(control)
-    parsed_vars = [_parse_var(v) for v in (variants or [])]
-    if not parsed_vars:
-        raise ValueError("Provide at least one --variant LABEL:REACH:SUCCESSES.")
-
-    k = len(parsed_vars)
-    alpha_adj = round(float(alpha) / k, 5)
-    c_rate = round(c_x / c_n * 100.0, 3)
-
-    results = []
-    tested_fams: list[str] = []
-    for lbl, vn, vx in parsed_vars:
-        fam = _infer_hook_family(lbl)
-        tested_fams.append(fam)
-        v_rate = round(vx / vn * 100.0, 3)
-        lift_pct = round(((v_rate - c_rate) / max(c_rate, 0.001)) * 100.0, 1)
-        z_s, p_val = _two_prop_ztest(c_n, c_x, vn, vx)
-        underpowered = (c_n < min_reach) or (vn < min_reach)
-        sig = (not underpowered) and (p_val < alpha_adj) and (v_rate > c_rate)
-        status = "UNDERPOWERED" if underpowered else ("SIGNIFICANT_WINNER" if sig else ("SIGNIFICANT_LOSER" if (p_val < alpha_adj and v_rate < c_rate) else "INCONCLUSIVE"))
-        results.append({
-            "label": lbl,
-            "family": fam,
-            "reach": vn,
-            "successes": vx,
-            "rate_pct": v_rate,
-            "lift_vs_control_pct": lift_pct,
-            "z_score": z_s,
-            "p_value": p_val,
-            "alpha_bonferroni": alpha_adj,
-            "significant_winner": sig,
-            "status": status,
-        })
-
-    winners = [r for r in results if r["significant_winner"]]
-    winners.sort(key=lambda r: (r["rate_pct"], r["z_score"]), reverse=True)
-    decision = (
-        f"PROMOTE_{winners[0]['label'].upper()}" if winners else
-        ("KEEP_TESTING_UNDERPOWERED" if all(r["status"] == "UNDERPOWERED" for r in results) else "KEEP_CONTROL")
-    )
-
-    record = {
-        "date": dt.date.today().isoformat(),
-        "logged_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "episode": safe_ep,
-        "metric": metric,
-        "min_reach_floor": min_reach,
-        "alpha_bonferroni": alpha_adj,
-        "control": {"reach": c_n, "successes": c_x, "rate_pct": c_rate},
-        "variants": results,
-        "tested_families": sorted(set(tested_fams)),
-        "winner_label": winners[0]["label"] if winners else None,
-        "winner_family": winners[0]["family"] if winners else None,
-        "decision": decision,
-    }
-    _append_jsonl(workspace / "ab_tests.jsonl", record)
-    if not quiet:
-        print(json.dumps(record, indent=2))
-    return record
 
 
 # ---------------------------------------------------------------------------
@@ -1085,11 +976,11 @@ def cmd_diagnose(workspace: Path) -> dict:
 
     top_leak = max(((k, v) for k, v in tier_counts.items() if k.endswith("_LEAK")), key=lambda kv: kv[1], default=("NONE", 0))[0]
     action_map = {
-        "HOOK_LEAK": "Priority #1: Run 3-hook Trial Reel tests (--hook-variants) and switch Frame 0 to match_cut, bold gouache cutout, or statement_shock (<=7 words, <=2.6s).",
+        "HOOK_LEAK": "Priority #1: Run 3-hook Trial Reel tests (--hook-variants) and switch Frame 0 to match_cut, bold gouache cutout, or receipt_tear (<=7 words, <=2.6s).",
         "RETENTION_LEAK": "Priority #1: Shorten holds <=4.2s, inject word-synced beats[] + Sobel X-Ray / waterfall / document_zoom turns, and tighten unresolved loop bridges.",
-        "SEND_LEAK": "Priority #1: Anchor every script on an everyday villain + explicit send_persona + screenshotable statement_shock/waterfall/document_zoom proof.",
+        "SEND_LEAK": "Priority #1: Anchor every script on an everyday villain + explicit send_persona + screenshotable receipt_tear/waterfall/document_zoom proof.",
         "FUNNEL_LEAK": "Priority #1: Enforce numbered series_tag + Bio promise + 3 pinned series Reels + Part 2 pinned comment to double follow conversion.",
-        "NONE": f"Double down on winning pillar '{pillars_ranked[0]['name']}' + hook '{hooks_ranked[0]['name']}', run `growth_ops.py rebalance` and `remix-winners`, and publish T+24h companion 4:5 carousels.",
+        "NONE": f"Double down on winning pillar '{pillars_ranked[0]['name']}' + hook '{hooks_ranked[0]['name']}', run `growth_ops.py remix-winners`, and publish T+24h companion 4:5 carousels.",
     }
     report = {
         "episodes_logged": n_eps,
@@ -1169,64 +1060,6 @@ def cmd_diagnose(workspace: Path) -> dict:
     return report
 
 
-def cmd_rebalance(workspace: Path, quiet: bool = False) -> dict:
-    """Dynamically reweight planned series_calendar.json slots toward winning pillars (70/20/10 allocation)."""
-    cal_p = workspace / "series_calendar.json"
-    if not cal_p.exists():
-        raise FileNotFoundError(f"Missing {cal_p}. Run `growth_ops.py init` first.")
-    cal = json.loads(cal_p.read_text(encoding="utf-8"))
-    sprint = cal.get("sprint") or []
-
-    rows = [r for r in _latest_snapshots(_read_jsonl(workspace / "performance_log.jsonl")) if not bool(r.get("is_trial", False))]
-    if not rows:
-        out = {"rebalanced": False, "reason": "No main-grid performance_log.jsonl rows yet.", "planned_updated": 0}
-        if not quiet:
-            print(json.dumps(out, indent=2))
-        return out
-
-    by_pillar: dict[str, list[dict]] = defaultdict(list)
-    for r in rows:
-        by_pillar[str(r.get("pillar") or "Hidden Mechanism")].append(r)
-    ranked = sorted(
-        ((k, sum(_perf_index(x) for x in v) / len(v)) for k, v in by_pillar.items()),
-        key=lambda kv: kv[1],
-        reverse=True,
-    )
-    all_pillar_names = [p[0] for p in PILLAR_TEMPLATES]
-    ordered = [k for k, _ in ranked]
-    for pn in all_pillar_names:
-        if pn not in ordered:
-            ordered.append(pn)
-    top1 = ordered[0]
-    top2 = ordered[1] if len(ordered) > 1 else top1
-    exp3 = ordered[2] if len(ordered) > 2 else top2
-    theme_for = {p[0]: p[1] for p in PILLAR_TEMPLATES}
-
-    # 10-slot repeating 70/20/10 schedule: 7x winner, 2x runner-up, 1x experimental
-    pattern = [top1, top1, top2, top1, top1, top1, top2, top1, top1, exp3]
-    updated = 0
-    for idx_s, slot in enumerate(sprint):
-        if str(slot.get("status", "planned")).lower() != "planned":
-            continue
-        chosen = pattern[updated % len(pattern)]
-        slot["pillar"] = chosen
-        slot["lead_theme"] = theme_for.get(chosen, "paper")
-        slot["preset"] = PRESET_ROTATION[(int(slot.get("day", idx_s + 1)) - 1) % len(PRESET_ROTATION)]
-        slot["priority"] = "HIGH" if chosen == top1 else "NORMAL"
-        updated += 1
-
-    cal["last_rebalanced_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    cal["rebalance_weights"] = {top1: "70%", top2: "20%", exp3: "10%"}
-    _atomic_write_text(cal_p, json.dumps(cal, indent=2))
-    out = {
-        "rebalanced": True,
-        "planned_updated": updated,
-        "allocation": {top1: "70%", top2: "20%", exp3: "10%"},
-        "calendar_path": str(cal_p),
-    }
-    if not quiet:
-        print(json.dumps(out, indent=2))
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1274,8 +1107,8 @@ def _any_media_newer_than(plan_obj: dict, ep_dir: Path, ref_mtime: float) -> boo
 
 def cmd_batch(
     videos_dir: Path, force: bool = False, hook_variants: bool = False,
-    lint_only: bool = False, renderer: str = "web", workers: int | None = None,
-    safe_zone: str = "ig", capture_format: str = "jpeg",
+    lint_only: bool = False, workers: int | None = None,
+    safe_zone: str = "ig",
 ) -> int:
     plans = sorted(videos_dir.glob("*/episode_plan.json"))
     results = []
@@ -1306,7 +1139,7 @@ def cmd_batch(
 
         plan_hash = hashlib.sha256(json.dumps(plan_obj, sort_keys=True).encode("utf-8")).hexdigest()[:16]
         media_hash = _compute_media_mtime_hash(plan_obj, ep_dir)
-        combined_hash = hashlib.sha256(f"{plan_hash}:{media_hash}:{safe_zone}:{capture_format}".encode("utf-8")).hexdigest()[:16]
+        combined_hash = hashlib.sha256(f"{plan_hash}:{media_hash}:{safe_zone}".encode("utf-8")).hexdigest()[:16]
 
         if not force and qa_p.exists():
             try:
@@ -1326,7 +1159,7 @@ def cmd_batch(
 
         cmd = [
             sys.executable, str(MAKE_VIDEO), str(pl), str(ep_dir),
-            "--renderer", renderer, "--safe-zone", safe_zone, "--capture-format", capture_format,
+            "--safe-zone", safe_zone,
         ]
         if hook_variants:
             cmd.append("--hook-variants")
@@ -1360,17 +1193,6 @@ def cmd_batch(
 # Data-Driven 4-Axis Hook Lab & Anti-Template Skeleton Scaffolder
 # ---------------------------------------------------------------------------
 
-_BLUEPRINT_SCENES = {
-    1: ["title", "newspaper", "desk_collage", "dossier", "compare", "quote", "art"],
-    2: ["title", "scale", "waterfall", "unit_grid", "dossier", "flow", "art"],
-    3: ["match_cut", "statement_shock", "race_counter", "document_zoom", "receipt_tear", "quote", "art"],
-    4: ["title", "chart", "split_reveal", "stat", "steps", "quote"],
-    5: ["statement_shock", "document_zoom", "xray_reveal", "stat", "dossier", "art"],
-    6: ["title", "map_3d", "waterfall", "newspaper", "unit_grid", "compare", "art"],
-    7: ["desk_collage", "race_counter", "scale", "document_zoom", "quote", "art"],
-    8: ["chat_thread", "search_bar", "statement_shock", "timeline_scrubber", "stat", "art"],
-    9: ["kinetic_type", "exploded_view", "ranking_ladder", "waterfall", "dossier", "art"],
-}
 
 
 def _extract_search_keyword(topic: str) -> str:
@@ -1381,25 +1203,8 @@ def _extract_search_keyword(topic: str) -> str:
     return kept[0] if kept else "hidden fee"
 
 
-def _recent_rendered_presets(n: int = 3) -> set[str]:
-    env_p = os.environ.get("VIDEO_AGENT_HISTORY_FILE")
-    hp = Path(env_p) if env_p else (Path.home() / ".cache" / "video-agent-history.jsonl")
-    if not hp.exists():
-        return set()
-    out = set()
-    for ln in hp.read_text(encoding="utf-8").splitlines()[-n:]:
-        try:
-            out.add(str(json.loads(ln).get("preset", "")))
-        except Exception:
-            pass
-    return out
 
 
-_LENGTH_PROFILES = {
-    "punch_18s": {"max_scenes": 5, "target_s": 18, "label": "Punchy 18s High-Loop Short"},
-    "dossier_35s": {"max_scenes": 7, "target_s": 35, "label": "Flagship 35s Exhibit B Dossier"},
-    "deep_55s": {"max_scenes": 8, "target_s": 55, "label": "Deep-Dive 55s Investigative Essay"},
-}
 
 
 def _workspace_hook_lift_map(workspace: Path | None) -> dict[str, int]:
@@ -1470,7 +1275,7 @@ def _score_hook_candidate(
     nar_low = narration.lower()
     has_banned = any(hl_low.startswith(b) or nar_low.startswith(b) for b in _BANNED_OPENERS)
     a1 += (-8 if has_banned else 2)
-    if hl_words and (re.search(r"\d|\$|%", hl_words[0]) or cand.get("type") in ("match_cut", "kinetic_type")):
+    if hl_words and (re.search(r"\d|\$|%", hl_words[0]) or cand.get("type") in ("match_cut", "receipt_tear")):
         a1 += 1
     a1 = max(0, min(25, a1))
 
@@ -1601,8 +1406,8 @@ def cmd_hook_lab(
         {
             "family": "Authority Contradiction",
             "label": "v3_contradiction",
-            "type": "kinetic_type",
-            "lines": ["THE STICKER LIES.", f"REAL COST: {stat_frame}.", "LOOK CLOSER."],
+            "type": "match_cut",
+            "frames": ["THE STICKER LIES.", f"REAL COST: {stat_frame}.", "LOOK CLOSER."],
             "headline": f"The {kw} label is *legal fiction*.",
             "narration": (
                 f"What {v_label} stamps on {clean_topic} is legal fiction. The real number is {stat_str}."
@@ -1725,226 +1530,10 @@ def cmd_hook_lab(
     return res
 
 
-def cmd_draft_skeleton(
-    workspace: Path, episode: str | None = None, topic: str = "",
-    blueprint: int | None = None, length: str = "dossier_35s",
-    quiet: bool = False,
-) -> Path:
-    """Scaffold a backlog-linked, history-aware, anti-template-rotated episode_plan.json skeleton."""
-    cal_p = workspace / "series_calendar.json"
-    cal = json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {"handle": "@EXHIBITB", "niche": "Editorial Dossiers", "sprint": []}
-    sprint = cal.get("sprint", [])
-    slot = None
-    if episode:
-        safe_req_ep = _safe_episode_id(episode)
-        slot = next((e for e in sprint if e.get("episode_id") == safe_req_ep), None)
-    if slot is None:
-        slot = next((e for e in sprint if e.get("status") != "published"), {"day": 1, "episode_id": episode or "ep001", "pillar": "Hidden Mechanism", "lead_theme": "paper", "preset": "exhibit_b"})
-
-    ep_id = _safe_episode_id(episode or slot.get("episode_id", "ep001"))
-    day_i = int(slot.get("day", 1))
-    bp_id = blueprint if blueprint in _BLUEPRINT_SCENES else ((day_i - 1) % 9) + 1
-    prof = _LENGTH_PROFILES.get(length, _LENGTH_PROFILES["dossier_35s"])
-    base_types = list(_BLUEPRINT_SCENES[bp_id])
-    if len(base_types) > prof["max_scenes"]:
-        types = base_types[: prof["max_scenes"] - 1] + [base_types[-1]]
-    elif len(base_types) < prof["max_scenes"]:
-        extra = ["receipt_tear", "map_3d", "xray_reveal"]
-        types = base_types[:-1] + [extra[day_i % len(extra)]] + [base_types[-1]]
-    else:
-        types = base_types
-    preset = slot.get("preset") or PRESET_ROTATION[(day_i - 1) % len(PRESET_ROTATION)]
-    recent_presets = _recent_rendered_presets(2)
-    if preset in recent_presets:
-        alt_p = next((p for p in PRESET_ROTATION if p not in recent_presets), preset)
-        preset = alt_p
-    mood = MOOD_ROTATION[(day_i - 1) % len(MOOD_ROTATION)]
-    theme = slot.get("lead_theme", "paper")
-
-    # Auto-pull top unused topic from topic_backlog.json when --topic and slot topic are empty
-    ep_topic = topic.strip() or str(slot.get("topic") or "").strip()
-    if not ep_topic:
-        backlog_p = workspace / "topic_backlog.json"
-        if backlog_p.exists():
-            try:
-                used = {str(e.get("topic") or "").strip().lower() for e in sprint if e.get("topic")}
-                bl = json.loads(backlog_p.read_text(encoding="utf-8")).get("topics", [])
-                pick = next((t for t in bl if str(t.get("topic") or "").strip().lower() not in used), None)
-                if pick:
-                    ep_topic = str(pick["topic"]).strip()
-            except Exception:
-                pass
-    if not ep_topic:
-        ep_topic = f"Forensic Dossier #{day_i:02d}"
-    pillar = str(slot.get("pillar", "DOSSIER")).upper()
-    kw = _extract_search_keyword(ep_topic)
-    dm_kw = re.sub(r"[^A-Z]", "", kw.split()[0].upper())[:10] or "RECEIPT"
-    topic_stat_m = re.search(r"(\$\d[\d,.]*|\d+(?:\.\d+)?%|\d+(?:\.\d+)?[xX])", ep_topic)
-    resurface_stat = topic_stat_m.group(1) if topic_stat_m else "TODO_SHOCK_STAT"
-
-    twist_idx = min(len(types) - 2, max(2, len(types) // 2))
-    scenes = []
-    for si, st in enumerate(types):
-        is_tw = (si == twist_idx)
-        sc: dict = {
-            "type": st,
-            "kicker": f"EXHIBIT 0{si + 1}",
-            "narration": f"TODO_NARRATION_SCENE_{si + 1}: verified spoken line for {kw}.",
-        }
-        if is_tw:
-            sc["theme"] = "noir" if theme != "noir" else "paper"
-            sc["twist"] = True
-            sc["transition"] = "slash"
-        if st in ("title", "art"):
-            sc["headline"] = ep_topic if si == 0 else f"The verified math behind *{kw}*."
-        elif st == "match_cut":
-            sc["frames"] = ["TODO_STICKER_PRICE", "TODO_BASE_COST", "TODO_MARKUP_RATIO"]
-        elif st == "chat_thread":
-            sc["title"] = f"The {kw.title()} Alert"
-            sc["channel"] = "VERIFIED NOTICE"
-            sc["messages"] = [{"sender": "ALERT", "text": f"TODO_VERIFIED_NOTICE for {kw}.", "highlight": True}]
-        elif st == "search_bar":
-            sc["title"] = "Public Record"
-            sc["query"] = ep_topic[:36]
-            sc["result_title"] = "TODO_PRIMARY_FILING_TITLE"
-            sc["snippet"] = "TODO_VERIFIED_FILING_EXCERPT"
-            sc["highlight"] = "TODO_HIGHLIGHT_PHRASE"
-        elif st == "timeline_scrubber":
-            sc["title"] = f"How {kw.title()} Changed"
-            sc["stops"] = [
-                {"year": "TODO_START_YEAR", "title": "Baseline", "value": "TODO_BASE_VALUE"},
-                {"year": "2026", "title": "Current", "value": "TODO_CURRENT_VALUE"},
-            ]
-        elif st == "exploded_view":
-            sc["title"] = f"Inside {kw.title()}"
-            sc["cutout"] = True
-            sc["pins"] = [{"x": 0.35, "y": 0.42, "label": "TODO_RAW_COST"}, {"x": 0.65, "y": 0.58, "label": "TODO_MARGIN"}]
-        elif st == "kinetic_type":
-            sc["lines"] = ["TODO_LINE_ONE.", "TODO_LINE_TWO.", "TODO_VERDICT."]
-        elif st == "ranking_ladder":
-            sc["title"] = f"Where {kw.title()} Sits"
-            sc["tiers"] = [
-                {"rank": "#1", "label": "TODO_TOP_TIER", "value": "TODO_TOP_VAL", "highlight": True},
-                {"rank": "#2", "label": "TODO_SECOND_TIER", "value": "TODO_SECOND_VAL"},
-            ]
-        elif st in ("spatial_board", "canvas_tour"):
-            sc["title"] = "Evidence Board"
-            sc["nodes"] = [
-                {"tag": "01 SOURCE", "title": "Origin Cost", "value": "TODO_ORIGIN_COST", "x": 110, "y": 110},
-                {"tag": "02 MIDDLE", "title": "Added Layer", "value": "TODO_ADDED_LAYER", "x": 600, "y": 310},
-                {"tag": "03 REGISTER", "title": "Final Price", "value": "TODO_FINAL_PRICE", "highlight": True, "x": 1060, "y": 130},
-            ]
-        elif st in ("receipt_tear", "thermal_print"):
-            sc["title"] = "The Thermal Slip"
-            sc["items"] = [
-                {"label": "Sticker Rate", "value": "TODO_STICKER_RATE"},
-                {"label": "Added Fee", "value": "TODO_ADDED_FEE", "highlight": True},
-            ]
-            sc["total"] = {"label": "ACTUAL TOTAL", "value": "TODO_ACTUAL_TOTAL"}
-        elif st in ("map_3d", "atlas_orbit"):
-            sc["title"] = "Follow The Supply Chain"
-            sc["stops"] = [
-                {"label": "TODO_ORIGIN", "sub": "BASE COST", "x": 24, "y": 66},
-                {"label": "TODO_DESTINATION", "sub": "FINAL PRICE", "x": 74, "y": 30, "highlight": True},
-            ]
-            sc["route_label"] = "TODO_ROUTE_LABEL"
-        elif st in ("xray_reveal", "anatomy_split"):
-            sc["title"] = "Under The Loupe"
-            sc["loupe_label"] = "FORENSIC X-RAY"
-        else:
-            sc["title"] = f"Scene {si + 1} Evidence"
-        scenes.append(sc)
-
-    if scenes:
-        scenes[0]["hanging_tag"] = f"EP. {day_i:02d}"
-
-    plan = {
-        "title": ep_topic,
-        "preset": preset,
-        "theme": theme,
-        "music_mood": mood,
-        "motion_cadence": "editorial_twos",
-        "length_profile": length,
-        "caption_style": "newsreader_box",
-        "acts": ["01 HOOK", "02 PROOF", "03 TWIST", "04 VERDICT"],
-        "series_episode_num": day_i,
-        "part_next_teaser": f"Next in Exhibit B (Ep. {day_i + 1:02d}): TODO_NEXT_EPISODE_TEASER.",
-        "loop": True,
-        "voice": "documentary_male",
-        "brand_handle": cal.get("handle", "@EXHIBITB"),
-        "series_tag": f"EXHIBIT B // {pillar}",
-        "strict_number_grounding": True,
-        "computed_values": {},
-        "sources": [{"label": "TODO_PRIMARY_FILING_SOURCE", "url": "TODO_VERIFIED_SOURCE_URL"}],
-        "hook_variants": [
-            {"label": "v1_matchcut", "type": "match_cut", "frames": ["TODO_STICKER", "TODO_COST", "TODO_DELTA"], "narration": f"TODO_ALT_HOOK_1 for {kw}."},
-            {"label": "v2_warning", "type": "kinetic_type", "lines": ["CHECK THE LINE ITEM.", "BEFORE YOU PAY."], "narration": f"TODO_ALT_HOOK_2 for {kw}."},
-            {"label": "v3_reversal", "type": "title", "headline": f"Why *{kw}* costs far more than the sticker.", "narration": f"TODO_ALT_HOOK_3 for {kw}."},
-        ],
-        "social_metadata": {
-            "search_keyword": kw,
-            "dm_keyword": dm_kw,
-            "dm_lead_magnet": f"Comment {dm_kw} and we'll DM the verified checklist & sources.",
-            "send_persona": f"Friend or coworker who pays for {kw} every week — DM: 'Check slide 2 before you renew.'",
-            "resurface_stat": resurface_stat,
-            "resurface_headline": f"The real line item behind {kw}.",
-            "resurface_subtext": f"Swipe for the verified primary-filing breakdown of {ep_topic[:48]}.",
-            "story_teaser": f"New Exhibit B dossier (#{day_i:02d}) just dropped",
-            "instagram_caption": f"The verified math behind {ep_topic}. Save the receipt.",
-            "tiktok_caption": f"{ep_topic} broken down with primary filings.",
-            "tiktok_debate_comment": f"Is {ep_topic} fair convenience pricing or a hidden fee?",
-            "youtube_title": ep_topic[:40],
-            "youtube_description": f"Forensic breakdown of {ep_topic}.",
-            "pinned_comment": f"Which everyday bill should Exhibit B audit in Ep. {day_i + 1:02d}?",
-            "hashtags": ["#consumermath", "#hiddenfees", "#economics", "#documentary", "#exhibitb"],
-        },
-        "scenes": scenes,
-    }
-    ep_dir = _safe_episode_dir(workspace, ep_id)
-    ep_dir.mkdir(parents=True, exist_ok=True)
-    out_p = ep_dir / "episode_plan.json"
-    _atomic_write_text(out_p, json.dumps(plan, indent=2))
-
-    # Emit companion copy-ready ep002 matte gouache art_prompts.md
-    art_lines = [
-        f"# Bespoke Editorial Gouache Art Prompts — {ep_id} ({ep_topic})",
-        "",
-        "> Generate 2–4 cohesive `4:3` physical storytelling plates in `ep002` Champion matte New Yorker gouache style.",
-        "> Save directly inside this episode folder and reference by filename (e.g. `\"art_image\": \"plate_01.png\", \"cutout\": true`).",
-        "> Offline fallback: `python3 scripts/editorial_art_synth.py <prop> plate_01.png`",
-        "",
-    ]
-    for si, sc in enumerate(scenes):
-        st = str(sc.get("type", "title")).lower()
-        is_noir = bool(sc.get("twist") or str(sc.get("theme", "")).lower() == "noir")
-        if si == 0 or is_noir or st in ("title", "art", "exploded_view", "split_evidence", "desk_collage", "spatial_board", "xray_reveal"):
-            fname = f"plate_{si + 1:02d}.png"
-            if is_noir:
-                prompt_txt = (
-                    f"Atmospheric flat 2D matte gouache and chalk-ink editorial illustration of the core hidden mechanism behind '{ep_topic}' "
-                    f"on luminous Prussian-Slate Noir #141F33 with warm gold #F2C56B keylight and subtle coral-red #FF6B57 rim highlight, "
-                    f"generous negative space, zero text, zero letters, zero numbers, never flat black, zero 3D gloss."
-                )
-            else:
-                prompt_txt = (
-                    f"Single large isolated flat 2D matte New Yorker editorial gouache spot illustration of a concrete physical object representing '{ep_topic}' (Scene {si + 1}), "
-                    f"bold hand-drawn dark charcoal ink outlines #161F30, subtle diagonal crosshatching, warm ochre #8C5E08, terracotta, cream, and slate color blocks, "
-                    f"unmarked blank surfaces with zero text, zero letters, zero numbers, centered with clean margin on uniform flat archival cotton paper #F7F3EA, zero 3D gloss, no border, no frame."
-                )
-            art_lines.extend([
-                f"## Scene {si + 1} (`{st}`{' — NOIR TWIST' if is_noir else ' — DAYLIGHT CUTOUT'}) → `{fname}`",
-                f"- **Aspect Ratio:** `4:3` | **Plan fields:** `\"art_image\": \"{fname}\", \"cutout\": {'false' if is_noir else 'true'}`",
-                f"- **Prompt:** *{prompt_txt}*",
-                "",
-            ])
-    _atomic_write_text(ep_dir / "art_prompts.md", "\n".join(art_lines))
-    if not quiet:
-        print(f"[OK] Drafted anti-template Blueprint #{bp_id} ({length}, {preset}/{mood}) -> {out_p} (+ art_prompts.md)")
-    return out_p
 
 
 # ---------------------------------------------------------------------------
-# v14.0 Growth OS Upgrades: remix-winners, grid-preview, series-arc
+# Scheduled Trial Reels Re-Release Engine (remix-winners)
 # ---------------------------------------------------------------------------
 
 def _load_logged_metrics_for_remix(workspace: Path) -> list[dict]:
@@ -2283,417 +1872,18 @@ def cmd_remix_winners(
     return out
 
 
-def _load_pil_font(filename: str, size: int):
-    """Load a bundled TTF font from assets/ with graceful fallback to system/default PIL font."""
-    from PIL import ImageFont
-
-    candidates = [
-        ASSETS_DIR / filename,
-        ASSETS_DIR / "IBMPlexMono-Regular.ttf",
-        ASSETS_DIR / "Inter-Variable.ttf",
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-    ]
-    for fp in candidates:
-        if fp.exists():
-            try:
-                return ImageFont.truetype(str(fp), size=size)
-            except Exception:
-                continue
-    return ImageFont.load_default()
 
 
-def _detect_cover_polarity(img) -> tuple[str, float]:
-    """Classify a 4:5 cover image as 'paper' or 'noir' using fast mean Rec.601 luminance."""
-    from PIL import ImageStat
-
-    thumb = img.convert("L").resize((32, 40))
-    mean_luma = float(ImageStat.Stat(thumb).mean[0])
-    polarity = "noir" if mean_luma < 115.0 else "paper"
-    return polarity, round(mean_luma, 1)
 
 
-def _parse_workspace_profile(workspace: Path) -> tuple[str, str]:
-    """Read channel @handle and niche bio from series_calendar.json or voice.md."""
-    handle = "@EXHIBITB"
-    niche = "Forensic editorial motion essays"
-    cal_p = workspace / "series_calendar.json"
-    if cal_p.exists():
-        try:
-            cal = json.loads(cal_p.read_text(encoding="utf-8"))
-            handle = str(cal.get("handle") or handle).strip()
-            niche = str(cal.get("niche") or niche).strip()
-            return handle, niche
-        except Exception:
-            pass
-    voice_p = workspace / "voice.md"
-    if voice_p.exists():
-        try:
-            txt = voice_p.read_text(encoding="utf-8")
-            mh = re.search(r"\*\*Handle:\*\*\s*`([^`]+)`", txt)
-            mn = re.search(r"\*\*Niche & Contrarian POV:\*\*\s*(.+)", txt)
-            if mh:
-                handle = mh.group(1).strip()
-            if mn:
-                niche = mn.group(1).strip()
-        except Exception:
-            pass
-    return handle, niche
 
 
-def _atomic_save_png(img, out_path: Path) -> None:
-    """Atomically save a PIL image as PNG via a same-directory temporary file + os.replace."""
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = out_path.parent / f".{out_path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp.png"
-    try:
-        img.save(tmp_path, format="PNG", optimize=True)
-        os.replace(tmp_path, out_path)
-    except Exception:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
 
 
-def cmd_grid_preview(
-    workspace: Path,
-    out_path: Path | None = None,
-    covers_dir: Path | None = None,
-) -> dict:
-    """Composite up to 9 cover_4x5.png files into a crisp 1080x1680 Instagram 3x3 mobile profile mockup."""
-    try:
-        from PIL import Image, ImageDraw, ImageOps
-    except ImportError as exc:
-        raise RuntimeError("Pillow (PIL) is required for grid-preview. Install via `pip install pillow`.") from exc
-
-    W, H = 1080, 1680
-    HEADER_H = 254
-    GUTTER = 4
-    COL_WIDTHS = (357, 358, 357)  # 357 + 4 + 358 + 4 + 357 = 1080
-    ROW_H = 446                   # 3 * 446 + 2 * 4 = 1346; 254 + 1346 = 1600
-    FOOTER_Y = HEADER_H + 3 * ROW_H + 2 * GUTTER  # 1600, footer height = 80px
-
-    search_root = covers_dir if covers_dir is not None else (workspace / "videos")
-    target_out = out_path if out_path is not None else (workspace / "profile_grid_preview.png")
-    handle, niche = _parse_workspace_profile(workspace)
-    if not handle.startswith("@"):
-        handle = f"@{handle}"
-
-    found_covers: list[Path] = []
-    if search_root.exists():
-        found_covers = sorted(
-            search_root.rglob("cover_4x5.png"),
-            key=lambda p: (p.stat().st_mtime_ns, str(p)),
-            reverse=True,
-        )[:9]
-
-    PAPER_BG = (247, 243, 234)      # #F7F3EA
-    PAPER_ALT = (239, 233, 220)     # #EFE9DC
-    GUTTER_COL = (228, 220, 206)    # #E4DCCE
-    NOIR_BG = (20, 31, 51)          # #141F33
-    NOIR_ALT = (30, 42, 66)         # #1E2A42
-    INK_DARK = (22, 31, 48)         # #161F30
-    INK_MUTED = (92, 98, 110)
-    GOLD = (242, 197, 107)          # #F2C56B
-    OCHRE = (140, 94, 8)            # #8C5E08
-
-    canvas = Image.new("RGB", (W, H), PAPER_BG)
-    draw = ImageDraw.Draw(canvas)
-
-    # Fonts (bundled assets/ with graceful fallback)
-    f_serif_lg = _load_pil_font("InstrumentSerif-Regular.ttf", 40)
-    f_serif_md = _load_pil_font("InstrumentSerif-Regular.ttf", 34)
-    f_mono_b = _load_pil_font("IBMPlexMono-Bold.ttf", 22)
-    f_mono_sm = _load_pil_font("IBMPlexMono-Regular.ttf", 18)
-    f_mono_xs = _load_pil_font("IBMPlexMono-Medium.ttf", 15)
-    f_body = _load_pil_font("Inter-Variable.ttf", 22)
-    f_stat = _load_pil_font("IBMPlexMono-Bold.ttf", 28)
-
-    # 1. Mobile Profile Header (y = 0..254)
-    draw.text((34, 16), handle.upper(), fill=INK_DARK, font=f_mono_b)
-    draw.text((W - 320, 20), "IG 4:5 GRID COHESION", fill=OCHRE, font=f_mono_sm)
-    draw.line([(0, 52), (W, 52)], fill=GUTTER_COL, width=2)
-
-    # Avatar monogram circle
-    av_x0, av_y0, av_d = 34, 68, 92
-    draw.ellipse([av_x0 - 3, av_y0 - 3, av_x0 + av_d + 3, av_y0 + av_d + 3], outline=OCHRE, width=3)
-    draw.ellipse([av_x0, av_y0, av_x0 + av_d, av_y0 + av_d], fill=NOIR_BG)
-    clean_letters = re.sub(r"[^A-Za-z0-9]", "", handle).upper()
-    monogram = (clean_letters[:2] or "EB")
-    draw.text((av_x0 + 25, av_y0 + 23), monogram, fill=GOLD, font=f_serif_lg)
-
-    # Profile summary metrics
-    stats = [
-        (f"{len(found_covers)}/9", "COVERS"),
-        ("3x3", "PROFILE GRID"),
-        ("4:5", "FEED RATIO"),
-    ]
-    for si, (big_v, lbl) in enumerate(stats):
-        sx = 188 + si * 285
-        draw.text((sx, 78), big_v, fill=INK_DARK, font=f_stat)
-        draw.text((sx, 114), lbl, fill=INK_MUTED, font=f_mono_xs)
-
-    # Handle & niche bio line
-    bio_line = f"{handle}  •  45s forensic dossiers on {niche}"
-    if len(bio_line) > 74:
-        bio_line = bio_line[:71].rstrip() + "..."
-    draw.text((34, 174), bio_line, fill=INK_DARK, font=f_body)
-
-    # Tab strip
-    draw.line([(0, 214), (W, 214)], fill=GUTTER_COL, width=2)
-    tabs = [("GRID", True), ("REELS", False), ("CAROUSELS", False)]
-    tab_w = W // 3
-    for ti, (tlbl, active) in enumerate(tabs):
-        tx = ti * tab_w + (tab_w // 2) - 42
-        draw.text((tx, 224), tlbl, fill=INK_DARK if active else INK_MUTED, font=f_mono_sm)
-        if active:
-            draw.rectangle([ti * tab_w + 48, 250, (ti + 1) * tab_w - 48, 253], fill=INK_DARK)
-
-    # 2. 3x3 4:5 Grid (y = 254..1600, 4px gutters)
-    draw.rectangle([0, HEADER_H, W, FOOTER_Y], fill=GUTTER_COL)
-    resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
-
-    x_starts = [0, COL_WIDTHS[0] + GUTTER, COL_WIDTHS[0] + GUTTER + COL_WIDTHS[1] + GUTTER]
-    y_starts = [HEADER_H + r * (ROW_H + GUTTER) for r in range(3)]
-
-    tiles_meta: list[dict] = []
-    paper_count = 0
-    noir_count = 0
-
-    for idx in range(9):
-        row_i = idx // 3
-        col_i = idx % 3
-        tx, ty = x_starts[col_i], y_starts[row_i]
-        tw, th = COL_WIDTHS[col_i], ROW_H
-
-        if idx < len(found_covers):
-            cp = found_covers[idx]
-            try:
-                with Image.open(cp) as raw_im:
-                    rgb_im = raw_im.convert("RGB")
-                    polarity, luma = _detect_cover_polarity(rgb_im)
-                    fitted = ImageOps.fit(rgb_im, (tw, th), method=resample)
-                    canvas.paste(fitted, (tx, ty))
-                if polarity == "noir":
-                    noir_count += 1
-                else:
-                    paper_count += 1
-                tiles_meta.append({
-                    "slot": idx + 1,
-                    "kind": "cover",
-                    "episode": cp.parent.name,
-                    "path": str(cp),
-                    "polarity": polarity,
-                    "mean_luma": luma,
-                })
-                continue
-            except Exception:
-                pass
-
-        # Clean editorial placeholder tile (models 80/20 paper/noir rhythm)
-        is_noir_ph = (idx in (4, 7))
-        bg = NOIR_ALT if is_noir_ph else PAPER_ALT
-        fg = PAPER_BG if is_noir_ph else INK_DARK
-        accent = GOLD if is_noir_ph else OCHRE
-        border = (52, 68, 96) if is_noir_ph else (210, 200, 184)
-
-        draw.rectangle([tx, ty, tx + tw - 1, ty + th - 1], fill=bg)
-        draw.rectangle([tx + 18, ty + 18, tx + tw - 19, ty + th - 19], outline=border, width=2)
-        draw.text((tx + 34, ty + 34), f"SLOT {idx + 1:02d}", fill=accent, font=f_mono_sm)
-        draw.text((tx + 34, ty + th // 2 - 26), "EXHIBIT B", fill=fg, font=f_serif_md)
-        draw.text((tx + 34, ty + th // 2 + 18), "4:5 COVER PLANNED", fill=accent, font=f_mono_xs)
-        draw.text((tx + 34, ty + th - 48), "NOIR ACCENT" if is_noir_ph else "COTTON PAPER", fill=fg, font=f_mono_xs)
-        tiles_meta.append({
-            "slot": idx + 1,
-            "kind": "placeholder",
-            "episode": None,
-            "path": None,
-            "polarity": "placeholder",
-            "mean_luma": None,
-        })
-
-    # 3. Footer Caption Bar (y = 1600..1680)
-    real_n = paper_count + noir_count
-    paper_pct = round(paper_count / real_n * 100.0, 1) if real_n > 0 else 0.0
-    noir_pct = round(noir_count / real_n * 100.0, 1) if real_n > 0 else 0.0
-
-    if real_n == 0:
-        verdict = "NO COVERS YET (9 PLACEHOLDERS)"
-        polarity_summary = "0/9 covers found — render cover_4x5.png assets to audit Paper vs Noir ratio"
-    elif noir_pct > 35.0:
-        verdict = "NOIR-HEAVY (ADD PAPER COVERS)"
-        polarity_summary = f"{paper_count} Paper ({paper_pct:.0f}%) / {noir_count} Noir ({noir_pct:.0f}%) — {verdict}"
-    elif noir_count == 0 and real_n >= 4:
-        verdict = "ALL PAPER (ADD 1-2 NOIR ACCENTS)"
-        polarity_summary = f"{paper_count} Paper ({paper_pct:.0f}%) / {noir_count} Noir ({noir_pct:.0f}%) — {verdict}"
-    else:
-        verdict = "80/20 COHESION ON-TARGET"
-        polarity_summary = f"{paper_count} Paper ({paper_pct:.0f}%) / {noir_count} Noir ({noir_pct:.0f}%) — {verdict}"
-
-    draw.rectangle([0, FOOTER_Y, W, H], fill=NOIR_BG)
-    draw.line([(0, FOOTER_Y), (W, FOOTER_Y)], fill=GOLD, width=3)
-    draw.text(
-        (34, FOOTER_Y + 14),
-        f"EXHIBIT B PROFILE PREVIEW  //  {real_n}/9 COVERS  ({9 - real_n} PLACEHOLDERS)",
-        fill=GOLD,
-        font=f_mono_xs,
-    )
-    draw.text(
-        (34, FOOTER_Y + 42),
-        f"POLARITY RATIO: {polarity_summary}",
-        fill=PAPER_BG,
-        font=f_mono_sm,
-    )
-
-    _atomic_save_png(canvas, target_out)
-    res = {
-        "out_path": str(target_out),
-        "width": W,
-        "height": H,
-        "handle": handle,
-        "niche": niche,
-        "covers_dir": str(search_root),
-        "covers_found": real_n,
-        "placeholders_used": 9 - real_n,
-        "paper_count": paper_count,
-        "noir_count": noir_count,
-        "paper_pct": paper_pct,
-        "noir_pct": noir_pct,
-        "polarity_verdict": verdict,
-        "polarity_summary": polarity_summary,
-        "tiles": tiles_meta,
-    }
-    print(json.dumps(res, indent=2))
-    return res
 
 
-def _slugify_theme(theme: str) -> str:
-    raw = re.sub(r"[^a-z0-9]+", "_", str(theme or "").strip().lower()).strip("_")
-    raw = raw[:36].strip("_") or "mini_series"
-    return _safe_episode_id(raw)
 
 
-def cmd_series_arc(
-    workspace: Path,
-    theme: str,
-    pillar: str = "Hidden Mechanism",
-    preset: str = "exhibit_b",
-    length: str = "dossier_35s",
-) -> dict:
-    """Scaffold a linked 3-part binge mini-series (<slug>_pt1, _pt2, _pt3) + series_arcs.json index."""
-    clean_theme = str(theme or "").strip()
-    if not clean_theme:
-        raise ValueError("--theme must be non-empty.")
-    slug = _slugify_theme(clean_theme)
-    ep_ids = [f"{slug}_pt1", f"{slug}_pt2", f"{slug}_pt3"]
-
-    # Rotate 3 distinct presets starting from --preset
-    if preset in PRESET_ROTATION:
-        start_i = PRESET_ROTATION.index(preset)
-        arc_presets = [PRESET_ROTATION[(start_i + k) % len(PRESET_ROTATION)] for k in range(3)]
-    else:
-        others = [p for p in PRESET_ROTATION if p != preset]
-        arc_presets = [preset, others[0], others[1]]
-
-    arc_polarities = ["paper", "noir", "paper"]
-    arc_blueprints = [1, 2, 4]
-    part_subtitles = [
-        "Part 1/3: The Hidden Mechanism",
-        "Part 2/3: The Receipt & Paper Trail",
-        "Part 3/3: Who Profits & The Verdict",
-    ]
-
-    teasers = [
-        f"Next in Part 2/3 of '{clean_theme}': we trace the exact receipt and paper trail.",
-        f"Next in Part 3/3 of '{clean_theme}': the contrarian verdict and who quietly pockets the spread.",
-        f"Part 3/3 Finale of '{clean_theme}' — rewatch Part 1 to catch the opening clue, or follow for the next Exhibit B dossier.",
-    ]
-    pinned_comments = [
-        f"Part 1/3 of '{clean_theme}' — watch Part 2 on our profile next for the full receipt teardown ↓",
-        f"Part 2/3 of '{clean_theme}' — missed Part 1? Catch up first, then watch the Part 3 finale ↓",
-        f"Part 3/3 Finale of '{clean_theme}' — rewatch Part 1 to spot the foreshadowed stat. Which system should our next 3-part arc audit?",
-    ]
-
-    episodes_summary: list[dict] = []
-    for idx in range(3):
-        part_num = idx + 1
-        ep_id = ep_ids[idx]
-        part_topic = f"{clean_theme} — {part_subtitles[idx]}"
-        part_preset = arc_presets[idx]
-        part_polarity = arc_polarities[idx]
-        part_bp = arc_blueprints[idx]
-
-        plan_p = cmd_draft_skeleton(
-            workspace,
-            episode=ep_id,
-            topic=part_topic,
-            blueprint=part_bp,
-            length=length,
-            quiet=True,
-        )
-        plan = json.loads(plan_p.read_text(encoding="utf-8"))
-        plan["preset"] = part_preset
-        plan["theme"] = part_polarity
-        plan["series_arc_slug"] = slug
-        plan["series_arc_theme"] = clean_theme
-        plan["series_episode_num"] = part_num
-        plan["series_total_parts"] = 3
-        plan["series_prev_episode"] = ep_ids[idx - 1] if idx > 0 else None
-        plan["series_next_episode"] = ep_ids[idx + 1] if idx < 2 else ep_ids[0]
-        plan["part_next_teaser"] = teasers[idx]
-        plan["series_tag"] = f"EXHIBIT B // {pillar.upper()} // PT {part_num}/3"
-
-        scenes = plan.get("scenes") or []
-        if scenes:
-            scenes[0]["hanging_tag"] = f"PT {part_num}/3"
-            for sc in scenes:
-                if sc.get("twist"):
-                    sc["theme"] = "paper" if part_polarity == "noir" else "noir"
-
-        sm = plan.setdefault("social_metadata", {})
-        sm["pinned_comment"] = pinned_comments[idx]
-        sm["story_teaser"] = f"Part {part_num}/3 of our {clean_theme[:40]} mini-series just dropped"
-        sm["series_arc"] = slug
-        sm["youtube_title"] = f"{clean_theme[:28]} (Pt {part_num}/3)"[:40]
-
-        _atomic_write_text(plan_p, json.dumps(plan, indent=2))
-        episodes_summary.append({
-            "part": part_num,
-            "episode_id": ep_id,
-            "plan_path": str(plan_p),
-            "preset": part_preset,
-            "polarity": part_polarity,
-            "blueprint": part_bp,
-            "series_episode_num": part_num,
-            "part_next_teaser": teasers[idx],
-            "pinned_comment": pinned_comments[idx],
-        })
-
-    arc_entry = {
-        "slug": slug,
-        "theme": clean_theme,
-        "pillar": pillar,
-        "length_profile": length,
-        "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "episodes": episodes_summary,
-    }
-
-    arcs_p = workspace / "series_arcs.json"
-    existing_arcs: list[dict] = []
-    if arcs_p.exists():
-        try:
-            loaded = json.loads(arcs_p.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict) and isinstance(loaded.get("arcs"), list):
-                existing_arcs = [a for a in loaded["arcs"] if isinstance(a, dict) and a.get("slug") != slug]
-        except Exception:
-            existing_arcs = []
-    existing_arcs.append(arc_entry)
-    _atomic_write_text(arcs_p, json.dumps({"arcs": existing_arcs}, indent=2))
-
-    out = {**arc_entry, "index_path": str(arcs_p)}
-    print(json.dumps(out, indent=2))
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -2701,8 +1891,6 @@ def cmd_series_arc(
 # ---------------------------------------------------------------------------
 
 def self_test() -> None:
-    from PIL import Image
-
     with tempfile.TemporaryDirectory() as td:
         ws = Path(td)
 
@@ -2740,13 +1928,23 @@ def self_test() -> None:
         dims_b = _score_outlier_dimensions("Generic morning thoughts", 3.1)
         assert len(set(dims_a.values())) >= 2 and sum(dims_a.values()) > sum(dims_b.values())
 
-        # 4. draft-skeleton
-        sk_p = cmd_draft_skeleton(ws, episode="ep001", topic="Why Hotel Resort Fees Cost $52", blueprint=8, length="punch_18s")
-        sk_data = json.loads(sk_p.read_text(encoding="utf-8"))
-        assert sk_data["preset"] in PRESET_CHOICES and len(sk_data["scenes"]) == 5
-        assert (sk_p.parent / "art_prompts.md").exists()
+        # Create minimal ep001 plan for hook-lab injection, log drop-second, remix-winners, and batch hash checks
+        ep1_dir = ws / "videos" / "ep001"
+        ep1_dir.mkdir(parents=True, exist_ok=True)
+        sk_p = ep1_dir / "episode_plan.json"
+        sk_p.write_text(json.dumps({
+            "title": "Why Hotel Resort Fees Cost $52",
+            "preset": "exhibit_b",
+            "theme": "paper",
+            "scenes": [
+                {"type": "receipt_tear", "headline": "Your $149 room hides *$52*.", "narration": "Your $149 hotel room quietly hides a $52 mandatory resort fee."},
+                {"type": "document_zoom", "headline": "Buried in checkout fine print.", "clause": "Mandatory $52 daily destination fee.", "narration": "Check the FTC filing for the mandatory fee clause."},
+                {"type": "waterfall", "headline": "Where the *$52* actually goes.", "narration": "Every dollar bypasses booking commission."},
+            ],
+            "social_metadata": {"search_keyword": "hotel resort fees"},
+        }, indent=2), encoding="utf-8")
 
-        # 5. hook-lab: all 12 hook families, ZERO TODO_ pollution
+        # 4. hook-lab: all 12 hook families, ZERO TODO_ pollution
         hl_base = cmd_hook_lab("Hotel Resort Fees", villain="", shock_stat="", quiet=True)
         hl_rich = cmd_hook_lab(
             "Hotel Resort Fees",
@@ -2761,14 +1959,12 @@ def self_test() -> None:
         assert "TODO_" not in json.dumps(hl_base) and "TODO_" not in json.dumps(hl_rich)
         assert hl_rich["ranked_hooks"][0]["score"] > hl_base["ranked_hooks"][0]["score"]
 
-        # 6. log (with retention curve, comments, dm_triggers, Trial Reel isolation) + log-ab z-test
-        (ws / "videos" / "ep001" / "qa_report.json").write_text(json.dumps({
+        # 5. log (with retention curve, comments, dm_triggers, Trial Reel isolation)
+        (ep1_dir / "qa_report.json").write_text(json.dumps({
             "scene_timings": [
                 {"index": 1, "start": 0.0, "end": 3.0, "dur": 3.0},
                 {"index": 2, "start": 3.0, "end": 12.0, "dur": 9.0},
                 {"index": 3, "start": 12.0, "end": 18.0, "dur": 6.0},
-                {"index": 4, "start": 18.0, "end": 23.0, "dur": 5.0},
-                {"index": 5, "start": 23.0, "end": 28.0, "dur": 5.0},
             ],
         }), encoding="utf-8")
         r1 = cmd_log(ws, argparse.Namespace(
@@ -2793,25 +1989,16 @@ def self_test() -> None:
             hold3s=88.0, viewed_pct=89.0, avg_watch=118.0, drop_second=None, sends=0, saves=800, likes=7350, follows=3500, is_trial=False,
         ), quiet=True)
 
-        # log-ab: underpowered guard + statistically significant Bonferroni winner
-        ab_small = cmd_log_ab(ws, "ep001", "500:10", ["v1_loss_aversion:500:35"], quiet=True)
-        assert ab_small["variants"][0]["status"] == "UNDERPOWERED" and ab_small["winner_label"] is None
-        ab_win = cmd_log_ab(ws, "ep001", "2000:40", ["v2_smoking_gun:2000:90", "v4_illusion:2000:44"], quiet=True)
-        assert ab_win["winner_label"] == "v2_smoking_gun" and ab_win["variants"][0]["significant_winner"] is True
-
-        # 7. diagnose (Trial Reel isolation + format fatigue check) + rebalance
+        # 6. diagnose (Trial Reel isolation + format fatigue check)
         diag = cmd_diagnose(ws)
         assert diag["trial_reels_isolated"] == 1 and diag["episodes_logged"] == 2
         assert diag["avg_hold3s_pct"] > 80.0, "Trial flop leaked into main-grid average!"
-        reb = cmd_rebalance(ws, quiet=True)
-        assert reb["rebalanced"] is True and reb["planned_updated"] == 60
 
-        # 8. remix-winners: emits executable remix episode_plan.json files + ratio normalization
+        # 7. remix-winners: emits executable remix episode_plan.json files + excludes tested hook families
         remix = cmd_remix_winners(ws, min_perf=170.0, min_sends=2.2, top=5)
         assert remix["executable_remix_plans_emitted"] >= 3
         ep1_r = next(q for q in remix["queue"] if q["episode"] == "ep001")
         assert "loss aversion" in ep1_r["excluded_tested_families"]
-        assert "smoking-gun clause" in ep1_r["excluded_tested_families"]
         for slot in ep1_r["scheduled_72h_trial_plan"]:
             rp = Path(slot["remix_plan_path"])
             assert rp.exists()
@@ -2819,29 +2006,15 @@ def self_test() -> None:
             assert "TODO_" not in json.dumps(rp_data["scenes"][0])
             assert rp_data["remix_of"] == "ep001"
 
-        # 9. grid-preview
-        cdir = ws / "videos" / "ep001"
-        Image.new("RGB", (1080, 1350), (247, 243, 234)).save(cdir / "cover_4x5.png", format="PNG")
-        gp = cmd_grid_preview(ws)
-        assert Path(gp["out_path"]).exists() and gp["covers_found"] == 1
+        # 8. batch (media mtime hash reactivity)
+        art_f = ep1_dir / "plate_01.png"
+        art_f.write_bytes(b"png_v1")
+        h1 = _compute_media_mtime_hash({"scenes": [{"type": "title", "art_image": "plate_01.png"}]}, ep1_dir)
+        art_f.write_bytes(b"png_v2_longer")
+        h2 = _compute_media_mtime_hash({"scenes": [{"type": "title", "art_image": "plate_01.png"}]}, ep1_dir)
+        assert h1 != h2, "art_image changes must invalidate batch cache"
 
-        # 10. series-arc (clean human-readable viewer copy: ZERO raw snake_case slugs in teaser/comment)
-        arc = cmd_series_arc(ws, theme="Airline Dynamic Pricing", pillar="Receipt / Teardown", preset="exhibit_b")
-        arc_plans = [json.loads(Path(ep["plan_path"]).read_text(encoding="utf-8")) for ep in arc["episodes"]]
-        assert set(p["preset"] for p in arc_plans) == set(PRESET_CHOICES)
-        assert "airline_dynamic_pricing_pt2" not in arc_plans[0]["part_next_teaser"]
-        assert "airline_dynamic_pricing_pt2" not in arc_plans[0]["social_metadata"]["pinned_comment"]
-        assert arc_plans[0]["series_next_episode"] == "airline_dynamic_pricing_pt2"
-
-        # 11. batch (art_video hash reactivity + corrupt-JSON guard)
-        vid_f = ws / "videos" / "ep001" / "clip.mp4"
-        vid_f.write_bytes(b"mp4_v1")
-        h1 = _compute_media_mtime_hash({"scenes": [{"type": "title", "art_video": "clip.mp4"}]}, ws / "videos" / "ep001")
-        vid_f.write_bytes(b"mp4_v2_longer")
-        h2 = _compute_media_mtime_hash({"scenes": [{"type": "title", "art_video": "clip.mp4"}]}, ws / "videos" / "ep001")
-        assert h1 != h2, "art_video changes must invalidate batch cache"
-
-    print(f"[growth-ops {STUDIO_VERSION} self-test] OK (12 commands: init, mine-outliers --channel/--query, 12-family hook-lab, draft-skeleton, log + Trial isolation, log-ab z-test, diagnose + fatigue, rebalance, executable remix-winners, grid-preview, clean series-arc, batch)")
+    print(f"[growth-ops {STUDIO_VERSION} self-test] OK (7 high-ROI commands: init, mine-outliers --channel/--query, 12-family hook-lab, log + Trial isolation, diagnose + fatigue, executable remix-winners, batch)")
 
 
 _run_self_test = self_test
@@ -2875,13 +2048,6 @@ def main() -> int:
     p_hl.add_argument("--workspace", type=Path, default=None, help="Optional workspace for performance_log.jsonl hook-lift bonus.")
     p_hl.add_argument("--plan", type=Path, default=None, help="Optional episode_plan.json to inject top 3 hook_variants[].")
 
-    p_sk = sub.add_parser("draft-skeleton")
-    p_sk.add_argument("workspace", type=Path)
-    p_sk.add_argument("--episode", default=None)
-    p_sk.add_argument("--topic", default="")
-    p_sk.add_argument("--blueprint", type=int, default=None, choices=list(range(1, 10)))
-    p_sk.add_argument("--length", default="dossier_35s", choices=list(_LENGTH_PROFILES.keys()))
-
     p_log = sub.add_parser("log")
     p_log.add_argument("workspace", type=Path)
     p_log.add_argument("--episode", required=True)
@@ -2909,20 +2075,8 @@ def main() -> int:
     p_log.add_argument("--follows", type=int, default=0)
     p_log.add_argument("--is-trial", action="store_true", help="Mark as Trial Reel (isolated from Main Grid averages).")
 
-    p_ab = sub.add_parser("log-ab")
-    p_ab.add_argument("workspace", type=Path)
-    p_ab.add_argument("--episode", required=True)
-    p_ab.add_argument("--control", required=True, help="REACH:SUCCESSES for control (e.g. 2000:40).")
-    p_ab.add_argument("--variant", action="append", required=True, help="LABEL:REACH:SUCCESSES (repeatable).")
-    p_ab.add_argument("--metric", default="sends")
-    p_ab.add_argument("--alpha", type=float, default=0.05)
-    p_ab.add_argument("--min-reach", type=int, default=1000)
-
     p_diag = sub.add_parser("diagnose")
     p_diag.add_argument("workspace", type=Path)
-
-    p_reb = sub.add_parser("rebalance")
-    p_reb.add_argument("workspace", type=Path)
 
     p_remix = sub.add_parser("remix-winners")
     p_remix.add_argument("workspace", type=Path)
@@ -2930,26 +2084,12 @@ def main() -> int:
     p_remix.add_argument("--min-sends", type=float, default=2.2)
     p_remix.add_argument("--top", type=int, default=5)
 
-    p_grid = sub.add_parser("grid-preview")
-    p_grid.add_argument("workspace", type=Path)
-    p_grid.add_argument("--out", type=Path, default=None, help="Optional output PNG path (defaults to <workspace>/profile_grid_preview.png).")
-    p_grid.add_argument("--covers-dir", type=Path, default=None, help="Optional directory to recursively scan for cover_4x5.png.")
-
-    p_arc = sub.add_parser("series-arc")
-    p_arc.add_argument("workspace", type=Path)
-    p_arc.add_argument("--theme", required=True, help="Mini-series core theme/topic.")
-    p_arc.add_argument("--pillar", default="Hidden Mechanism")
-    p_arc.add_argument("--preset", default="exhibit_b", choices=list(PRESET_CHOICES))
-    p_arc.add_argument("--length", default="dossier_35s", choices=list(_LENGTH_PROFILES.keys()))
-
     p_bat = sub.add_parser("batch")
     p_bat.add_argument("videos_dir", type=Path)
     p_bat.add_argument("--force", action="store_true")
     p_bat.add_argument("--hook-variants", action="store_true")
     p_bat.add_argument("--lint-only", action="store_true")
-    p_bat.add_argument("--renderer", default="web", choices=["web"], help="Chromium web renderer (sole renderer).")
     p_bat.add_argument("--safe-zone", default="ig", choices=["ig", "universal", "tiktok", "yt"])
-    p_bat.add_argument("--capture-format", default="jpeg", choices=["jpeg", "png"])
     p_bat.add_argument("--workers", type=int, default=None)
 
     args = ap.parse_args()
@@ -2968,30 +2108,16 @@ def main() -> int:
             args.topic, villain=args.villain, shock_stat=args.shock_stat,
             plan_json=args.plan, workspace=args.workspace, clause=args.clause, source=args.source,
         )
-    elif args.cmd == "draft-skeleton":
-        cmd_draft_skeleton(args.workspace, episode=args.episode, topic=args.topic, blueprint=args.blueprint, length=args.length)
     elif args.cmd == "log":
         cmd_log(args.workspace, args)
-    elif args.cmd == "log-ab":
-        cmd_log_ab(
-            args.workspace, episode=args.episode, control=args.control,
-            variants=args.variant, metric=args.metric, alpha=args.alpha, min_reach=args.min_reach,
-        )
     elif args.cmd == "diagnose":
         cmd_diagnose(args.workspace)
-    elif args.cmd == "rebalance":
-        cmd_rebalance(args.workspace)
     elif args.cmd == "remix-winners":
         cmd_remix_winners(args.workspace, min_perf=args.min_perf, min_sends=args.min_sends, top=args.top)
-    elif args.cmd == "grid-preview":
-        cmd_grid_preview(args.workspace, out_path=args.out, covers_dir=args.covers_dir)
-    elif args.cmd == "series-arc":
-        cmd_series_arc(args.workspace, theme=args.theme, pillar=args.pillar, preset=args.preset, length=args.length)
     elif args.cmd == "batch":
         return cmd_batch(
             args.videos_dir, force=args.force, hook_variants=args.hook_variants,
-            lint_only=args.lint_only, renderer=args.renderer, workers=args.workers,
-            safe_zone=args.safe_zone, capture_format=args.capture_format,
+            lint_only=args.lint_only, workers=args.workers, safe_zone=args.safe_zone,
         )
     else:
         ap.print_help()

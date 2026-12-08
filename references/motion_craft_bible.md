@@ -20,11 +20,11 @@
 
 1. **Analytical Spring & Disney-12 Primitives (`motion.js`):**
    - **Damped Harmonic Springs (`springValue`)**: Exact closed-form underdamped/critically damped solver (`editorial`, `crisp`, `heavy`, `gentle` presets) — zero linear stiffness or overshoot jitter.
-   - **Asymmetric Exit (`exitOut`) & Never `scale(0)` (`minScale`):** Elements exit faster than they enter (`exitOp` wired across all 18 archetypes) and never pop out of a `0×0` singularity (`scale >= 0.86`).
+   - **Asymmetric Exit (`exitOut`) & Never `scale(0)` (`minScale`):** Elements exit faster than they enter (`exitOp` wired across all 12 core archetypes) and never pop out of a `0×0` singularity (`scale >= 0.86`).
    - **Squash/Stretch (`squashStretch`), Anticipation (`anticipationLift`), Parabolic Arcs (`arcOffset`) & Seeded Jitter (`staggerJitter`):** Tactile props settle onto the tabletop with subtle volume-conserving weight and micro-organic stagger.
    - **Exact `15fps` On-Twos (`step15`) & Multi-Octave Handheld (`handheldOffset`):** Tactile foreground props, living SVG props, rubber stamps, swinging `hanging_tag`, `#inkBoil` turbulence, and thermal receipt feeds step cleanly on exact 30fps÷2 = `15fps` twos while 8 cinema camera moves, parallax, and continuous cross-cut captions glide at silky `30fps`. Set `"motion_cadence": "smooth"` to opt out.
-2. **8 Cinema Camera Moves + 3-Plane Shallow DOF + Optical Shutter Blur:** Set `camera` per scene to `"auto"`, `"push_in"`, `"pull_back"`, `"snap_zoom"`, `"dolly_zoom"`, `"rack_focus"`, `"handheld_doc"`, or `"orbit_tilt"`, plus word-synced `beats[].action = "camera_focus"`. Never repeat the same camera or archetype 3× in a row. Zooming past `1.04×` or using `rack_focus` engages `#focusVignette` + real shallow-DOF blur on `.depth-back`, `#bgGrid`, and `#bgFloor`. Rapid pans/whips blend cut-clamped linear-light shutter samples (`shutter_angle`).
-3. **Frame 0 Must Never Fade From Blank:** Across ALL 18 canonical archetypes, Scene 0 renders 100% settled at `t = 0.00s` (`e1 = e2 = e3 = 1`) and must pass the Frame-0 edge-density gate (`0.008..0.35`).
+2. **8 Cinema Camera Moves + 3-Plane Shallow DOF:** Set `camera` per scene to `"auto"`, `"push_in"`, `"pull_back"`, `"snap_zoom"`, `"dolly_zoom"`, `"rack_focus"`, `"handheld_doc"`, or `"orbit_tilt"`, plus word-synced `beats[].action = "camera_focus"`. Never repeat the same camera or archetype 3× in a row. Zooming past `1.04×` or using `rack_focus` engages `#focusVignette` + real shallow-DOF blur on `.depth-back`, `#bgGrid`, and `#bgFloor`.
+3. **Frame 0 Must Never Fade From Blank:** Across ALL 12 core archetypes, Scene 0 renders 100% settled at `t = 0.00s` (`e1 = e2 = e3 = 1`) and must pass the Frame-0 edge-density gate (`0.008..0.35`).
 4. **Scoped Spatial Transitions (`#stageViewport.theme-*`):**
    - `object_carry`: Fades outgoing card cleanly in `0..0.14` (zero prop-over-text overlap) and spatially morphs the shared gouache cutout between outgoing and incoming anchors across a Paper↔Noir sweep while hiding source/destination duplicates.
    - `tear_away`: Deckle-edge polygonal paper sheet physically tears top-to-bottom off-screen with lift shadow.
@@ -32,18 +32,16 @@
    - `page_flip`: 3D perspective page turn with dynamic paper-spine shading.
 5. **Signature v15.0 Broadcast Archetypes:**
    - **`map_3d` / `atlas_orbit`:** CSS-3D perspective-tilted **Natural Earth 110m** vector cartography (`web_stage/map_geo.js`, 52 landmasses + 30° graticule + bathymetry halo + `{lat, lon}` projection via `latLonToMapXY`), gliding Bezier directional transit marker, optional Johnny Harris photo-pinned city Polaroids (`stops[].image`), and 3D surface-locked inverse-billboarded pins.
-   - **`spatial_board` / `canvas_tour`:** Continuous `1680×980` drafting-table world with `pathLength="100"` progressive causal strings, TikTok-safe viewport scaling, and shallow DOF blur on inactive nodes.
    - **`receipt_tear` / `thermal_print`:** Brushed-slate thermal printer slot extruding a serrated cream receipt slip line-by-line on `15fps` twos with a crisp final tear-off micro-snap.
    - **`xray_reveal` / `anatomy_split`:** Brushed-brass circular magnifying loupe gliding across a matte gouache cutout (alpha-masked Sobel Gold Blueprint X-Ray) OR a living `animated_prop` SVG targeting exact spoken `beats[]` `(x, y)` coordinates.
-   - **Native `art_video` Web Playback (`vid_fps`) + 20 Multi-Tone Offline Gouache Props (`editorial_art_synth.py`):** Real motion clips play natively inside Chromium Web Stage with accurate frame indexing and post-rescale alpha decontamination.
-6. **Rapid Iteration & Inspection (`--stills`, `--only-audio`, `--platform-pack`, `preview.html`):**
+6. **Rapid Iteration & Inspection (`--stills`, `--only-audio`, `--safe-zone universal`):**
    - Run `--stills` (~4–9s) after `--lint-only` to verify `qa_sheet.png`, `cover_4x5.png` & DOM telemetry before encoding.
    - Use `--only-audio` (<5s, duration-drift & AAC loudness gated, QA recomputed) to tune narration/music without re-rendering frames.
-   - Use `--platform-pack` to export both `final_video.mp4` (IG/YT) and `final_video_tiktok.mp4` (`safe_zone="universal"`).
+   - Use `--safe-zone universal` to emit a single master `final_video.mp4` that clears IG, YT Shorts, and TikTok (`0px` right-rail spill).
 
 ## 3. Broadcast Audio Craft (`audio_engine.py`)
 
-- **Bus 1 (Voice):** Built-in documentary/finance `DEFAULT_PRONOUNCE` dictionary + currency/number/year normalization + token-span `map_whisper_to_script()` alignment, optional offline **`kokoro-onnx`** TTS & **`faster-whisper`** alignment/WER, word-proportional + RMS silence-valley `--voice-wav` splitter, formant-gentle FFmpeg micro-pitch gravitas (`_micro_pitch_filter`) for `MultilingualNeural` twist/closer lines, 2× `edge-tts` retry, and mid-episode voice-consistency lock.
+- **Bus 1 (Voice):** Built-in documentary/finance `DEFAULT_PRONOUNCE` dictionary + currency/number/year normalization + token-span `map_whisper_to_script()` alignment, `$0/mo` `edge-tts` with 2× retry & mid-episode voice-consistency lock, or human/external `--voice-wav` with word-proportional + RMS silence-valley splitting.
 - **Bus 2 (Music):** Fractional-delay Karplus-Strong waveguide (`<0.5¢` tuning) + warm detuned Rhodes/string pads + human micro-timing + non-looping post-twist tonic resolution (or tempo-locked `V7` seamless-loop coda), 48kHz dark-studio convolution IR, `-52 dBFS` band-limited organic room tone, asymmetric 45ms/160ms `-6.5 dB` number-read dip, 2-band `acrossover` vocal-pocket multiband ducking, 1.2s pre-twist `40→300 Hz` HPF sweep + 4-band riser into `260ms` `-120 dBFS` hard silence drop (zero double-fade on custom `--music-wav`).
 - **Bus 3 (Foley):** 16 CC0 tabletop WAVs (incl. spatial `pen_underline.wav`, `pencil_notch.wav`, and living `animated_prop` + `hanging_tag` cues) balanced by Adaptive In-Band Foley Gain Solver with `tanh` soft-clipping and 2-pass EBU R128 `-14.0 LUFS` / `-1.0 dBTP` mastering verified directly on the encoded AAC `final_video.mp4`.
 
@@ -51,6 +49,6 @@
 
 | Platform | Safe Zone Flag | Primary Algorithmic Lever | Companion Multiplier |
 |---|---|---|---|
-| **Instagram Reels** | `--safe-zone ig` (`x ∈ [64, 888]`) | **3s Hold % × Sends/Reach %** + Google Search SEO + *"Your Algorithm"* topic clarity | Trial Reels A/B (`--hook-variants` + `log-ab`) at T+0h → **Slide-2 Resurface 4:5 Carousel** at T+24h |
+| **Instagram Reels** | `--safe-zone ig` (`x ∈ [64, 888]`) | **3s Hold % × Sends/Reach %** + Google Search SEO + *"Your Algorithm"* topic clarity | Trial Reels A/B (`--hook-variants`) at T+0h → **Slide-2 Resurface 4:5 Carousel** at T+24h |
 | **YouTube Shorts** | `--safe-zone yt` (or `ig`) | **Viewed vs Swiped % × >100% Avg Watch** | **`<= 40-char` mobile-safe title** (linted!) + pinned binge/part-2 comment |
-| **TikTok** | `--safe-zone universal` or `tiktok` (`x ∈ [64, 780]`, unified `0px` rail guard) | **Completion Rate × Search Query Match × Debate Comments** | `--platform-pack` TikTok MP4 + Photo Mode Carousel at T+24h + debate comment trigger |
+| **TikTok** | `--safe-zone universal` or `tiktok` (`x ∈ [64, 780]`, unified `0px` rail guard) | **Completion Rate × Search Query Match × Debate Comments** | `--safe-zone universal` single master MP4 + Photo Mode Carousel at T+24h + debate comment trigger |

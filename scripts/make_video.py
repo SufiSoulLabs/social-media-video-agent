@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Top-0.1% local 1080x1920 30fps faceless editorial reel & carousel studio (Exhibit B Apex Cinema v15.0).
 
-Orchestrates audio_engine (3-bus + waveform-exact WordBoundary + optional kokoro-onnx/faster-whisper +
+Orchestrates audio_engine (3-bus + waveform-exact WordBoundary edge-tts or --voice-wav +
 6 documentary scores + 16 recorded CC0 Foley WAVs + room reverb + vocal-pocket multiband ducking),
-web_renderer (Chromium/Chrome HTML5/SVG/CSS-3D 18-archetype stage + motion.js damped spring physics +
-Natural Earth 110m cartography + JPEG Q95 / lossless PNG pipe + native art_video + 33^3 LUTs + preview.html),
-and qa_engine (8-dim anti-slop/SEO linter + fail-closed broadcast gates + Klik Anim p10 motion energy +
-3-segment SSIM + encoded AAC loudness + packaging QA + Trial Reel originality distinctness) to turn
-episode_plan.json into:
+web_renderer (Chromium/Chrome HTML5/SVG/CSS-3D 12-archetype stage + motion.js damped spring physics +
+Natural Earth 110m cartography + JPEG Q95+ pipe + 33^3 LUTs), and qa_engine (8-dim anti-slop/SEO linter +
+fail-closed 25 broadcast gates + Klik Anim p10 motion energy + 3-segment SSIM + encoded AAC loudness +
+packaging QA + Trial Reel originality distinctness) to turn episode_plan.json into:
 - final_video.mp4 (1080x1920, 30fps CFR, BT.709, -14 LUFS, 0px HUD spill, 0px stage overflow, 0 text collisions)
 - cover.png (9:16), cover_4x5.png (symmetric 4:5 Profile Grid cover), story_card.png (9:16 IG Story card)
 - carousel/slide_01..0N.png (1080x1350 Slide-2 Resurface 4:5 companion carousel w/ Cover + Closer)
-- preview.html (interactive frame scrubber + IG/TikTok/YT safe-zone HUD overlay)
 - captions.srt, qa_sheet.png, transition_sheet.png, energy_profile.json, qa_report.json, post_pack.md
 """
 
@@ -114,8 +112,6 @@ def run_doctor() -> int:
 
     opt_cli = {
         "yt-dlp": shutil.which("yt-dlp") is not None,
-        "kokoro_onnx": importlib.util.find_spec("kokoro_onnx") is not None,
-        "faster_whisper": importlib.util.find_spec("faster_whisper") is not None,
     }
     failed = [c for c in checks if not c[1]]
     report = {
@@ -208,28 +204,6 @@ def _save_transition_sheet(trans_thumbs: list[tuple[str, Image.Image]], out_path
     sheet.save(out_path)
 
 
-def _select_renderer(pref: str = "web", plan: dict | None = None) -> str:
-    web_ok, detail = is_web_renderer_available()
-    if not web_ok:
-        raise RuntimeError(f"Chromium web_stage renderer is unavailable ({detail}). Install playwright + chromium.")
-    return "web"
-
-
-def _render_single_pass(
-    plan: dict, audio: dict, out_dir: Path, renderer_name: str,
-    make_carousel: bool, clean_video: bool, workers: int | None = None,
-    body_out_mp4: Path | None = None,
-    plan_dir: Path | None = None,
-    safe_zone: str = "ig",
-    capture_format: str = "jpeg",
-) -> dict:
-    return render_web_episode(
-        plan, audio, out_dir, make_carousel=make_carousel, clean_video=clean_video,
-        workers=workers, body_out_mp4=body_out_mp4, plan_dir=plan_dir, safe_zone=safe_zone,
-        capture_format=capture_format,
-    )
-
-
 def _sanitize_variant_label(raw: object, idx: int) -> str:
     clean = re.sub(r"[^a-z0-9_-]+", "_", str(raw or "").strip().lower()).strip("_-")
     return clean[:32] or f"v{idx}"
@@ -238,30 +212,32 @@ def _sanitize_variant_label(raw: object, idx: int) -> str:
 def render_and_verify(
     plan: dict, out_dir: Path, voice_wav: Path | None = None,
     music_wav: Path | None = None,
-    make_carousel: bool = True, clean_video: bool = False,
-    hook_variants: bool = False, renderer: str = "auto", workers: int | None = None,
+    make_carousel: bool = True,
+    hook_variants: bool = False, workers: int | None = None,
     plan_dir: Path | None = None, safe_zone: str = "ig", backtime_music: bool = False,
-    capture_format: str = "jpeg",
 ) -> Path:
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("ffmpeg/ffprobe not found. Install with: sudo apt-get install -y ffmpeg")
 
-    chosen_renderer = _select_renderer(renderer, plan)
+    web_ok, detail = is_web_renderer_available()
+    if not web_ok:
+        raise RuntimeError(f"Chromium web_stage renderer is unavailable ({detail}). Install playwright + chromium.")
+
     audio = synthesize_audio(
         plan, out_dir, voice_wav=voice_wav, music_wav=music_wav, backtime_music=backtime_music
     )
     want_fast_body = bool(
-        hook_variants and plan.get("hook_variants") and chosen_renderer == "web"
+        hook_variants and plan.get("hook_variants")
         and len(plan.get("scenes", [])) >= 2 and voice_wav is None
     )
     body_cache_mp4 = (out_dir / "_tmp" / "body_s1_to_N.mp4") if want_fast_body else None
     if body_cache_mp4 is not None:
         body_cache_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    res = _render_single_pass(
-        plan, audio, out_dir, chosen_renderer, make_carousel=make_carousel,
-        clean_video=clean_video, workers=workers, body_out_mp4=body_cache_mp4,
-        plan_dir=plan_dir, safe_zone=safe_zone, capture_format=capture_format,
+    res = render_web_episode(
+        plan, audio, out_dir, make_carousel=make_carousel,
+        workers=workers, body_out_mp4=body_cache_mp4,
+        plan_dir=plan_dir, safe_zone=safe_zone,
     )
 
     out_mp4 = out_dir / "final_video.mp4"
@@ -281,8 +257,7 @@ def render_and_verify(
         right_zone_stds=res["right_stds"], bottom_zone_stds=res["bottom_stds"],
         dom_audit=res["dom_audit"], skip_tail_freeze_s=skip_tail_s, safe_zone=safe_zone,
     )
-    qa_report["metrics"]["renderer"] = chosen_renderer
-    qa_report["metrics"]["capture_format"] = res.get("capture_format", capture_format)
+    qa_report["metrics"]["renderer"] = "web"
     if res.get("render_fps"):
         qa_report["metrics"]["render_fps"] = res["render_fps"]
     qa_report["plan_sha256"] = hashlib.sha256(json.dumps(plan, sort_keys=True).encode("utf-8")).hexdigest()[:16]
@@ -330,8 +305,7 @@ def render_and_verify(
             v_cov = out_dir / f"cover_4x5_hook_{v_label}.png"
             v_s0_dur = float(v_audio["scenes"][0]["dur"]) if v_audio.get("scenes") else 0.0
             can_fast_splice = (
-                chosen_renderer == "web"
-                and voice_wav is None
+                voice_wav is None
                 and body_cache_mp4 is not None
                 and body_cache_mp4.exists()
                 and abs(v_s0_dur - ctrl_s0_dur) <= 0.35
@@ -339,13 +313,12 @@ def render_and_verify(
             if can_fast_splice:
                 v_res = render_hook_variant_web(
                     v_plan, v_audio, body_cache_mp4, v_mp4, v_cov, res,
-                    plan_dir=plan_dir, safe_zone=safe_zone, capture_format=capture_format,
+                    plan_dir=plan_dir, safe_zone=safe_zone,
                 )
             else:
-                v_res = _render_single_pass(
-                    v_plan, v_audio, v_dir, chosen_renderer, make_carousel=False,
-                    clean_video=False, workers=workers, plan_dir=plan_dir, safe_zone=safe_zone,
-                    capture_format=capture_format,
+                v_res = render_web_episode(
+                    v_plan, v_audio, v_dir, make_carousel=False,
+                    workers=workers, plan_dir=plan_dir, safe_zone=safe_zone,
                 )
                 shutil.move(str(v_dir / "final_video.mp4"), str(v_mp4))
                 shutil.move(str(v_dir / "cover_4x5.png"), str(v_cov))
@@ -370,9 +343,6 @@ def render_and_verify(
             if not h_disp and var_type == "match_cut":
                 f0 = (v_scenes[0].get("frames") or v_scenes[0].get("cards") or [""])[0]
                 h_disp = f0.get("text", "") if isinstance(f0, dict) else str(f0)
-            elif not h_disp and var_type in ("kinetic_type", "type_slam"):
-                l0 = (v_scenes[0].get("lines") or [""])[0]
-                h_disp = l0.get("text", "") if isinstance(l0, dict) else str(l0)
             variant_info.append({
                 "label": v_label, "video": v_mp4.name, "cover": v_cov.name,
                 "headline": h_disp,
@@ -391,7 +361,6 @@ def render_and_verify(
     bd = qa_report.get("viral_breakdown") or {}
     bd_s = " | ".join(f"{k}: `{v}`" for k, v in bd.items()) if bd else ""
     car_note = f" | **Carousel:** `{out_dir / 'carousel'}` ({len(res['carousel_paths'])} slides, 1080×1350 w/ Cover & Closer)" if res["carousel_paths"] else ""
-    prev_note = f" | **Preview Scrubber:** `{out_dir / 'preview.html'}`" if (out_dir / "preview.html").exists() else ""
     send_persona = meta.get("send_persona") or "Friend / partner / coworker who pays for this every week"
     story_teaser = meta.get("story_teaser") or "New Exhibit B dossier just dropped — look at slide 1 before you pay this again ↑"
     search_kw = meta.get("search_keyword") or plan.get("title", "")
@@ -428,9 +397,9 @@ def render_and_verify(
     n_gates = len(qa_report["gates"])
     (out_dir / "post_pack.md").write_text(
         f"# {plan.get('title', 'Episode')}\n\n"
-        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`{chosen_renderer}`, safe_zone=`{m.get('safe_zone', safe_zone)}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, TikTok Rail Spill `{m.get('tiktok_rail_spill_px', 0)}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Hero Min `{m.get('min_hero_height_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
+        f"- **Master Video:** `{out_mp4}` ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=`web`, safe_zone=`{m.get('safe_zone', safe_zone)}`, {m['engine']}/{m['voice']}, {m['lufs']} LUFS, LRA {m['lra']} LU, TP {m['true_peak_dbtp']} dBTP, 3.2Mbps SSIM `{m.get('social_3mbps_ssim')}`, HUD Spill `{m.get('max_hud_spill_px')}px`, TikTok Rail Spill `{m.get('tiktok_rail_spill_px', 0)}px`, Stage Overflow `{m.get('max_stage_overflow_px')}px`, Hero Min `{m.get('min_hero_height_px')}px`, Contrast `{m.get('frame0_contrast_ratio')}:1`)\n"
         f"- **Scores:** Studio `{qa_report['studio_score']}/100` ({n_gates}/{n_gates} Gates Passed) | Viral Readiness `{qa_report['viral_score']}/100` ({bd_s}) | Alignment: `{m.get('alignment_source')}` | FK Grade: `{plan_eval.get('fk_grade_level')}` | Beat Stdev: `{m.get('beat_interval_stdev_s')}s`{series_note}\n"
-        f"- **Launch Assets:** 9:16 `{cover_path}` | 4:5 Profile Grid `{cover_4x5_path}` | 9:16 Story Card `{story_card_path}` | **SRT:** `{out_dir / 'captions.srt'}` | **QA:** `{out_dir / 'qa_sheet.png'}` | **Transitions:** `{out_dir / 'transition_sheet.png'}` | **Energy:** `{out_dir / 'energy_profile.json'}`{prev_note}{car_note}\n"
+        f"- **Launch Assets:** 9:16 `{cover_path}` | 4:5 Profile Grid `{cover_4x5_path}` | 9:16 Story Card `{story_card_path}` | **SRT:** `{out_dir / 'captions.srt'}` | **QA:** `{out_dir / 'qa_sheet.png'}` | **Transitions:** `{out_dir / 'transition_sheet.png'}` | **Energy:** `{out_dir / 'energy_profile.json'}`{car_note}\n"
         f"- **Primary Search Query:** `{search_kw}` | **Target DM-Send Persona:** {send_persona}\n"
         f"{warn_block}{var_block}\n"
         f"## 48-Hour 3-Platform Viral Launch Sequence (IG Reels + YT Shorts + TikTok)\n"
@@ -471,7 +440,7 @@ def render_and_verify(
     shutil.rmtree(out_dir / "_tmp", ignore_errors=True)
     for w in warns:
         print(f"[WARN] {w}")
-    print(f"[OK] {out_mp4.name} ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer={chosen_renderer}, {m['lufs']} LUFS, studio={qa_report['studio_score']}/100, viral={qa_report['viral_score']}/100)")
+    print(f"[OK] {out_mp4.name} ({m['duration_s']:.2f}s, {m['size_mb']:.2f} MB, renderer=web, {m['lufs']} LUFS, studio={qa_report['studio_score']}/100, viral={qa_report['viral_score']}/100)")
     return out_mp4
 
 
@@ -660,16 +629,13 @@ def self_test() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=f"Build top-0.1% 9:16 faceless editorial reel + Slide-2 Resurface 4:5 carousel + Story card + preview.html ({STUDIO_VERSION}).")
+    ap = argparse.ArgumentParser(description=f"Build top-0.1% 9:16 faceless editorial reel + Slide-2 Resurface 4:5 carousel + Story card ({STUDIO_VERSION}).")
     ap.add_argument("plan_json", nargs="?", type=Path)
     ap.add_argument("out_dir", nargs="?", type=Path)
     ap.add_argument("--voice-wav", type=Path, default=None, help="Optional human/external voiceover WAV.")
     ap.add_argument("--music-wav", type=Path, default=None, help="Optional custom/licensed music bed WAV/MP3.")
     ap.add_argument("--backtime", action="store_true", help="Back-time --music-wav so its final climax/button aligns to the exact episode end.")
-    ap.add_argument("--renderer", default="web", choices=["auto", "web"], help="Visual renderer backend (Chromium web_stage).")
-    ap.add_argument("--capture-format", default="jpeg", choices=["jpeg", "png"], help="CDP video pipe format for web_stage (default: jpeg Q95 high-throughput; png for lossless archival).")
-    ap.add_argument("--safe-zone", default="ig", choices=["ig", "universal", "tiktok", "yt"], help="UI safe-zone profile (default: ig; use universal/tiktok to clear TikTok right rail).")
-    ap.add_argument("--platform-pack", action="store_true", help="Emit complete 3-platform pack: IG master + covers/carousel/story + TikTok/YT-safe final_video_tiktok.mp4.")
+    ap.add_argument("--safe-zone", default="ig", choices=["ig", "universal", "tiktok", "yt"], help="UI safe-zone profile (default: ig; use universal for IG+YT+TikTok single-master clearance).")
     ap.add_argument("--preset", default=None, choices=PRESET_CHOICES, help="Optional visual preset override.")
     ap.add_argument("--workers", type=int, default=None, help="Optional Chromium worker count override.")
     ap.add_argument("--preview", action="store_true", help="Render Scene 1 only for rapid hook check.")
@@ -677,7 +643,6 @@ def main() -> int:
     ap.add_argument("--only-audio", action="store_true", help="Fast <5s audio re-synthesis + verified stream-copy (-c:v copy) remux onto existing final_video.mp4.")
     ap.add_argument("--lint-only", action="store_true", help="Run instant 8-dimension Anti-Slop, Search SEO & Viral Scorecard without rendering.")
     ap.add_argument("--no-carousel", action="store_true", help="Skip 1080x1350 companion carousel generation.")
-    ap.add_argument("--clean-video", action="store_true", help="Also export captionless final_video_clean.mp4.")
     ap.add_argument("--hook-variants", action="store_true", help="Render & verify A/B hook_variants[] + covers for Trial Reels.")
     ap.add_argument("--doctor", action="store_true", help="Verify environment binaries, Chrome/Chromium, Python deps, all 9 fonts, and audio assets.")
     ap.add_argument("--self-test", action="store_true")
@@ -712,43 +677,17 @@ def main() -> int:
         )
     if args.preview:
         plan = {**plan, "scenes": plan["scenes"][:1]}
-    out_resolved = args.out_dir.resolve()
     render_and_verify(
-        plan, out_resolved,
+        plan, args.out_dir.resolve(),
         voice_wav=args.voice_wav.resolve() if args.voice_wav else None,
         music_wav=args.music_wav.resolve() if args.music_wav else None,
         make_carousel=not args.no_carousel,
-        clean_video=args.clean_video,
         hook_variants=args.hook_variants,
-        renderer=args.renderer,
         workers=args.workers,
         plan_dir=plan_dir,
         safe_zone=args.safe_zone,
         backtime_music=args.backtime,
-        capture_format=args.capture_format,
     )
-    if args.platform_pack and args.safe_zone not in ("universal", "tiktok"):
-        tt_tmp = out_resolved / "_platform_tiktok"
-        tt_tmp.mkdir(parents=True, exist_ok=True)
-        try:
-            render_and_verify(
-                plan, tt_tmp,
-                voice_wav=args.voice_wav.resolve() if args.voice_wav else None,
-                music_wav=args.music_wav.resolve() if args.music_wav else None,
-                make_carousel=False,
-                clean_video=False,
-                hook_variants=False,
-                renderer=args.renderer,
-                workers=args.workers,
-                plan_dir=plan_dir,
-                safe_zone="universal",
-                backtime_music=args.backtime,
-                capture_format=args.capture_format,
-            )
-            shutil.move(str(tt_tmp / "final_video.mp4"), str(out_resolved / "final_video_tiktok.mp4"))
-            print(f"[OK] Platform Pack: exported TikTok/YT-safe {out_resolved / 'final_video_tiktok.mp4'}")
-        finally:
-            shutil.rmtree(tt_tmp, ignore_errors=True)
     return 0
 
 

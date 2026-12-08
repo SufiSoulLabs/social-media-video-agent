@@ -5,15 +5,10 @@ Cinema-grade narration & sound design pipeline:
 1. Default ($0/mo): Azure Neural Documentary (edge-tts: en-US-AndrewMultilingualNeural,
    Brian, Ava, Emma, en-GB-Ryan, Sonia) with native millisecond WordBoundary capture,
    token-span alignment through currency/number normalization, voice-lock retry & guard,
-   per-scene rate + pitch prosody (including formant-gentle micro-pitch for MultilingualNeural
-   twists/closers), built-in documentary/finance pronunciation dictionary, and whole-scene
-   paragraph phrasing.
-2. Optional Offline Studio ($0/mo Apache-2.0): kokoro-onnx (tts_engine="kokoro" or voice="kokoro:am_adam")
-3. Optional Pro APIs (zero extra deps):
-   - ElevenLabs (ELEVENLABS_API_KEY) w/ speed forwarding & /with-timestamps alignment
-   - OpenAI Studio TTS (OPENAI_API_KEY, gpt-4o-mini-tts) w/ role-tailored instructions
-4. Human voiceover (--voice-wav) with optional faster-whisper word alignment + real WER,
-   falling back to word-proportional + RMS silence-valley boundary snapping (never naive total/N).
+   per-scene rate + pitch prosody, built-in documentary/finance pronunciation dictionary,
+   and whole-scene paragraph phrasing.
+2. Human / external voiceover (--voice-wav) with word-proportional + RMS silence-valley
+   boundary snapping (never naive total/N).
 
 3-Bus Broadcast Mix Architecture:
 - Bus 1 (Voice): Gentle broadcast vocal polish preserving natural breath
@@ -519,221 +514,6 @@ def _synth_edge_tts_with_boundaries(
                 delay = backoffs[attempt] if attempt < len(backoffs) else 2.0
                 time.sleep(delay)
     raise last_exc or RuntimeError(f"edge-tts synthesis failed for locked voice '{voice_name}' after {len(attempts)} attempts")
-
-
-def _elevenlabs_chars_to_words(alignment: dict | None) -> list[dict]:
-    """Convert ElevenLabs /with-timestamps character-level alignment into word-level WordBoundary dicts."""
-    if not isinstance(alignment, dict):
-        return []
-    chars = alignment.get("characters") or []
-    starts = alignment.get("character_start_times_seconds") or []
-    ends = alignment.get("character_end_times_seconds") or []
-    n = min(len(chars), len(starts), len(ends))
-    if n == 0:
-        return []
-    words: list[dict] = []
-    cur_chars: list[str] = []
-    cur_s: float | None = None
-    cur_e: float = 0.0
-    for i in range(n):
-        ch = str(chars[i])
-        st = float(starts[i])
-        en = float(ends[i])
-        if ch.isspace():
-            if cur_chars and cur_s is not None:
-                words.append({"word": "".join(cur_chars), "start": round(cur_s, 3), "end": round(max(cur_s + 0.04, cur_e), 3)})
-                cur_chars, cur_s = [], None
-        else:
-            if cur_s is None:
-                cur_s = st
-            cur_chars.append(ch)
-            cur_e = max(cur_e, en)
-    if cur_chars and cur_s is not None:
-        words.append({"word": "".join(cur_chars), "start": round(cur_s, 3), "end": round(max(cur_s + 0.04, cur_e), 3)})
-    return words
-
-
-def _synth_elevenlabs(text: str, voice_id: str, out_mp3: Path, speed: float = 1.0) -> list[dict] | None:
-    """Optional ElevenLabs Studio API synthesis (requires ELEVENLABS_API_KEY env var).
-
-    Forwards speed via voice_settings and attempts /with-timestamps first to harvest native
-    word alignment, falling back cleanly to the standard audio endpoint.
-    """
-    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("ELEVENLABS_API_KEY not set")
-    vid = voice_id.split(":", 1)[1] if ":" in voice_id else (voice_id or "pNInz6obpgDQGcFmaJgB")
-    clamped_speed = round(max(0.7, min(1.2, float(speed))), 3)
-    base_body = {
-        "text": text,
-        "model_id": "eleven_multilingual_v2",
-        "voice_settings": {
-            "stability": 0.48,
-            "similarity_boost": 0.78,
-            "style": 0.22,
-            "use_speaker_boost": True,
-            "speed": clamped_speed,
-        },
-    }
-    ts_url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}/with-timestamps"
-    try:
-        req_ts = urllib.request.Request(ts_url, data=json.dumps(base_body).encode("utf-8"), headers={
-            "xi-api-key": api_key, "Content-Type": "application/json", "Accept": "application/json",
-        })
-        with urllib.request.urlopen(req_ts, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        b64_audio = data.get("audio_base64")
-        if b64_audio:
-            out_mp3.write_bytes(base64.b64decode(b64_audio))
-            align = data.get("normalized_alignment") or data.get("alignment")
-            words = _elevenlabs_chars_to_words(align)
-            return words or None
-    except Exception:
-        pass
-
-    # Clean fallback to standard MP3 streaming endpoint
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
-    payload = json.dumps(base_body).encode("utf-8")
-    req = urllib.request.Request(url, data=payload, headers={
-        "xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg",
-    })
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        out_mp3.write_bytes(resp.read())
-    return None
-
-
-_OPENAI_ROLE_INSTRUCTIONS = {
-    "hook": (
-        "Speak with crisp, urgent documentary authority — tight opening energy, zero filler, "
-        "sharp articulation pulling the listener immediately into the premise."
-    ),
-    "twist": (
-        "Speak with a grave, deliberate, lower-register investigative reveal — measured cadence, "
-        "quiet editorial gravity, letting the turn land with unmistakable weight."
-    ),
-    "proof": (
-        "Speak with calm, precise documentary clarity — understated editorial authority, "
-        "natural phrasing, and crisp articulation on numbers, dates, and evidence."
-    ),
-    "closer": (
-        "Speak with a resonant, grounded final verdict — poised, conclusive documentary delivery "
-        "that seals the takeaway and echoes naturally back to the opening."
-    ),
-}
-
-
-def _synth_openai_tts(text: str, voice_spec: str, speed: float, out_mp3: Path, role: str = "proof") -> None:
-    """Optional OpenAI Studio TTS synthesis (requires OPENAI_API_KEY env var) with role-tailored instructions."""
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY not set")
-    vname = voice_spec.split(":", 1)[1] if ":" in voice_spec else (voice_spec or "onyx")
-    role_key = str(role or "proof").lower().strip()
-    instr = _OPENAI_ROLE_INSTRUCTIONS.get(role_key, _OPENAI_ROLE_INSTRUCTIONS["proof"])
-    payload = json.dumps({
-        "model": "gpt-4o-mini-tts",
-        "voice": vname,
-        "input": text,
-        "instructions": instr,
-        "speed": max(0.85, min(1.25, speed)),
-        "response_format": "mp3",
-    }).encode("utf-8")
-    req = urllib.request.Request("https://api.openai.com/v1/audio/speech", data=payload, headers={
-        "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
-    })
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        out_mp3.write_bytes(resp.read())
-
-
-def _find_kokoro_model_files() -> tuple[Path, Path] | None:
-    """Locate optional local kokoro-onnx model & voices files (env vars or ~/.cache/kokoro-onnx)."""
-    env_m = os.environ.get("KOKORO_MODEL_PATH", "").strip()
-    env_v = os.environ.get("KOKORO_VOICES_PATH", "").strip()
-    if env_m and env_v and Path(env_m).exists() and Path(env_v).exists():
-        return Path(env_m), Path(env_v)
-    cache_dir = Path.home() / ".cache" / "kokoro-onnx"
-    for m_name in ("kokoro-v1.0.onnx", "kokoro-v0_19.onnx"):
-        for v_name in ("voices-v1.0.bin", "voices.bin", "voices.json"):
-            mp, vp = cache_dir / m_name, cache_dir / v_name
-            if mp.exists() and vp.exists():
-                return mp, vp
-    return None
-
-
-def _synth_kokoro_tts(text: str, voice_spec: str, speed: float, out_wav: Path) -> None:
-    """Optional Apache-2.0 offline studio TTS via kokoro-onnx (voice='kokoro:am_adam' or tts_engine='kokoro')."""
-    from kokoro_onnx import Kokoro  # type: ignore
-
-    files = _find_kokoro_model_files()
-    if not files:
-        raise RuntimeError(
-            "kokoro-onnx model files missing. Set KOKORO_MODEL_PATH & KOKORO_VOICES_PATH "
-            "or place kokoro-v1.0.onnx + voices-v1.0.bin in ~/.cache/kokoro-onnx/."
-        )
-    kokoro = Kokoro(str(files[0]), str(files[1]))
-    vname = voice_spec.split(":", 1)[1] if ":" in voice_spec else (voice_spec or "am_adam")
-    samples, sample_rate = kokoro.create(text, voice=vname, speed=max(0.82, min(1.25, float(speed))), lang="en-us")
-    arr = np.asarray(samples, dtype=np.float32)
-    with wave.open(str(out_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(int(sample_rate))
-        wf.writeframes((np.clip(arr, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
-
-
-def _micro_pitch_filter(pitch_hz: int) -> str:
-    """Return a formant-gentle FFmpeg micro-pitch filter for MultilingualNeural voices where SSML pitch is ignored.
-
-    pitch_hz=-2 -> -1.5% pitch (twist gravity), pitch_hz=-1 -> -0.8% (closer cadence), preserving exact duration.
-    """
-    p = max(-6, min(6, int(pitch_hz)))
-    if p == 0:
-        return ""
-    factor = max(0.95, min(1.05, 1.0 + p * 0.0075))
-    tempo = 1.0 / factor
-    return f"asetrate={SR}*{factor:.5f},aresample={SR},atempo={tempo:.5f}"
-
-
-def align_with_faster_whisper(audio_path: Path, expected_text: str = "") -> tuple[list[dict], dict]:
-    """Optional offline word-level alignment + real ASR WER via faster-whisper if installed."""
-    try:
-        from faster_whisper import WhisperModel  # type: ignore
-    except Exception:
-        return [], {"aligned": False, "wer": None, "suspect_words": [], "source": "unavailable"}
-
-    model_size = os.environ.get("WHISPER_MODEL", "base.en")
-    model = WhisperModel(model_size, device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(str(audio_path), word_timestamps=True, vad_filter=True)
-    words: list[dict] = []
-    for seg in segments:
-        for w in (getattr(seg, "words", None) or []):
-            tok = str(getattr(w, "word", "")).strip()
-            if tok:
-                words.append({
-                    "word": tok,
-                    "start": round(float(w.start), 3),
-                    "end": round(max(float(w.start) + 0.04, float(w.end)), 3),
-                })
-    wer: float | None = None
-    suspect: list[str] = []
-    if expected_text and words:
-        exp_toks = _spoken_subtokens(normalize_for_tts(strip_pause_tags(expected_text)))
-        got_toks = _spoken_subtokens(" ".join(w["word"] for w in words))
-        if exp_toks:
-            sm = difflib.SequenceMatcher(None, exp_toks, got_toks, autojunk=False)
-            edits = 0
-            for tag, i1, i2, j1, j2 in sm.get_opcodes():
-                if tag != "equal":
-                    edits += max(i2 - i1, j2 - j1)
-                    if tag in ("replace", "delete"):
-                        suspect.extend(exp_toks[i1:i2][:4])
-            wer = round(min(1.0, edits / max(1, len(exp_toks))), 3)
-    return words, {
-        "aligned": bool(words),
-        "wer": wer,
-        "suspect_words": suspect[:8],
-        "source": "faster_whisper",
-    }
 
 
 def _split_human_vo_by_vad_and_words(vo_wav: Path, scenes: list[dict], total: float) -> list[dict]:
@@ -1913,31 +1693,14 @@ def measure_audio_integrity(master_wav: Path, scenes: list[dict], scenes_meta: l
 
 
 def _select_tts_backend(plan: dict, voice_name: str) -> tuple[str, str]:
-    """Select best available TTS engine: ElevenLabs / OpenAI / Kokoro-ONNX -> Edge Neural -> espeak-ng fallback."""
-    pref = str(plan.get("tts_engine") or "").lower().strip()
-    if pref == "elevenlabs" or voice_name.startswith("eleven:"):
-        if os.environ.get("ELEVENLABS_API_KEY"):
-            return "elevenlabs", voice_name
-    if pref == "openai" or voice_name.startswith("openai:"):
-        if os.environ.get("OPENAI_API_KEY"):
-            return "openai", voice_name
-    if pref in ("kokoro", "kokoro-onnx") or voice_name.startswith("kokoro:"):
-        try:
-            import kokoro_onnx  # noqa: F401
-            if _find_kokoro_model_files():
-                return "kokoro-onnx", voice_name if voice_name.startswith("kokoro:") else "kokoro:am_adam"
-        except Exception:
-            pass
-
+    """Select $0/mo Azure Neural (edge-tts) with espeak-ng fallback (--voice-wav supports any external voice)."""
     is_edge_voice = voice_name.endswith("Neural")
-    if pref in ("", "edge", "edge-tts", "edge-neural", "neural", "kokoro", "kokoro-onnx"):
-        try:
-            import edge_tts  # noqa: F401
-            ev = voice_name if is_edge_voice else DEFAULT_VOICE
-            return "edge-neural", ev
-        except Exception:
-            pass
-
+    try:
+        import edge_tts  # noqa: F401
+        ev = voice_name if is_edge_voice else DEFAULT_VOICE
+        return "edge-neural", ev
+    except Exception:
+        pass
     if not shutil.which("espeak-ng"):
         raise RuntimeError("Edge Neural TTS unavailable and espeak-ng missing.")
     return "espeak-ng", "espeak-ng"
@@ -2054,41 +1817,8 @@ def synthesize_audio(
         run_cmd(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(voice_wav),
                  "-af", f"{NEURAL_DSP},alimiter=limit=0.95", "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le", str(vo_wav)])
         total = probe_duration(vo_wav)
-        full_nar = " ".join(strip_pause_tags(str(sc.get("narration") or "")) for sc in scenes).strip()
-        w_words, w_info = align_with_faster_whisper(vo_wav, expected_text=full_nar)
-        if w_words and full_nar:
-            # Map Whisper timestamps across full script, then slice exact per-scene boundaries
-            all_script_words: list[dict] = []
-            scene_slices: list[tuple[int, int]] = []
-            for sc in scenes:
-                s0_i = len(all_script_words)
-                sc_est = estimate_word_timings(sc.get("narration", ""), 1.0, offset=0.0)
-                all_script_words.extend(sc_est)
-                scene_slices.append((s0_i, len(all_script_words)))
-            aligned_all = map_whisper_to_script(all_script_words, w_words, 0.0, total)
-            cursor_w = 0.0
-            for idx, (s0_i, s1_i) in enumerate(scene_slices):
-                sc_ws = aligned_all[s0_i:s1_i]
-                st_s = 0.0 if idx == 0 else cursor_w
-                if idx == len(scene_slices) - 1:
-                    en_s = total
-                elif sc_ws and idx + 1 < len(scene_slices):
-                    nxt_ws = aligned_all[scene_slices[idx + 1][0] : scene_slices[idx + 1][1]]
-                    if nxt_ws:
-                        en_s = max(st_s + 0.25, 0.5 * (float(sc_ws[-1]["end"]) + float(nxt_ws[0]["start"])))
-                    else:
-                        en_s = min(total, float(sc_ws[-1]["end"]) + 0.18)
-                else:
-                    en_s = min(total, st_s + float(scenes[idx].get("duration_s", 2.4)))
-                cursor_w = en_s
-                scenes_meta.append({
-                    "index": idx, "start": round(st_s, 3), "end": round(en_s, 3),
-                    "dur": round(max(0.15, en_s - st_s), 3), "words": sc_ws,
-                })
-            asr_info = w_info
-        else:
-            scenes_meta = _split_human_vo_by_vad_and_words(vo_wav, scenes, total)
-            asr_info = {"aligned": False, "wer": None, "suspect_words": [], "source": "vad_word_proportional"}
+        scenes_meta = _split_human_vo_by_vad_and_words(vo_wav, scenes, total)
+        asr_info = {"aligned": False, "wer": None, "suspect_words": [], "source": "vad_word_proportional"}
     else:
         req_voice = resolve_voice(plan.get("voice"))
         engine, voice_name = _select_tts_backend(plan, req_voice)
@@ -2101,7 +1831,7 @@ def synthesize_audio(
         wavs.append(lead)
 
         pronounce = {**DEFAULT_PRONOUNCE, **(plan.get("pronounce") or {})}
-        is_neural_engine = engine in ("edge-neural", "elevenlabs", "openai", "kokoro-onnx")
+        is_neural_engine = engine == "edge-neural"
 
         for idx, sc in enumerate(scenes):
             text = str(sc.get("narration", "")).strip()
@@ -2119,10 +1849,6 @@ def synthesize_audio(
             spd = float(sc.get("speed", default_spd))
             default_pitch = -2 if sc.get("twist") else (-1 if (is_last and loop_mode) else 0)
             pitch_hz = int(sc.get("pitch_hz", default_pitch))
-            scene_role = (
-                str(sc.get("role") or "").lower().strip()
-                or ("twist" if sc.get("twist") else ("hook" if idx == 0 else ("closer" if is_last else "proof")))
-            )
             start = 0.0 if idx == 0 else cursor
             words: list[dict] = []
 
@@ -2139,8 +1865,7 @@ def synthesize_audio(
                     gap = explicit_gap if explicit_gap is not None else (pause if si == len(segs) - 1 else 0.08)
 
                     def _cache_paths(eng: str, vname: str) -> tuple[Path, Path]:
-                        role_tag = f":{scene_role}" if eng == "openai" else ""
-                        k = hashlib.sha256(f"v150:{eng}:{vname}{role_tag}:{spd:.2f}:{pitch_hz}:{gap:.3f}:{spoken}".encode()).hexdigest()[:16]
+                        k = hashlib.sha256(f"v150:{eng}:{vname}:{spd:.2f}:{pitch_hz}:{gap:.3f}:{spoken}".encode()).hexdigest()[:16]
                         return TTS_CACHE / f"{k}.wav", TTS_CACHE / f"{k}.wb.json"
 
                     def _encode_cached(src_p: Path, af_str: str, dst_p: Path) -> None:
@@ -2172,9 +1897,7 @@ def synthesize_audio(
                                     allow_voice_switch=allow_voice_fallback,
                                 )
                                 lead_shift = _measure_leading_trim_s(raw, threshold_db=-54.0, keep_s=0.02)
-                                pitch_fx = _micro_pitch_filter(pitch_hz) if ("multilingual" in voice_name.lower() and pitch_hz != 0) else ""
-                                af_chain = f"{NEURAL_DSP},{pitch_fx},apad=pad_dur={gap:.3f}" if pitch_fx else f"{NEURAL_DSP},apad=pad_dur={gap:.3f}"
-                                _encode_cached(raw, af_chain, cached)
+                                _encode_cached(raw, f"{NEURAL_DSP},apad=pad_dur={gap:.3f}", cached)
                                 trimmed_speech = max(0.08, probe_duration(cached) - gap)
                                 if native_wb:
                                     adj = []
@@ -2203,37 +1926,6 @@ def synthesize_audio(
                                 cached, wb_cache = _cache_paths(engine, voice_name)
                                 _encode_cached(raw, af, cached)
                                 _record_usage(engine, voice_name)
-                        elif engine == "kokoro-onnx":
-                            raw = tmp / f"s{idx}_{si}_raw.wav"
-                            _synth_kokoro_tts(spoken, voice_name, spd, raw)
-                            pitch_fx = _micro_pitch_filter(pitch_hz) if pitch_hz != 0 else ""
-                            af_chain = f"{NEURAL_DSP},{pitch_fx},apad=pad_dur={gap:.3f}" if pitch_fx else f"{NEURAL_DSP},apad=pad_dur={gap:.3f}"
-                            _encode_cached(raw, af_chain, cached)
-                            w_seg, _ = align_with_faster_whisper(cached)
-                            if w_seg:
-                                native_wb = w_seg
-                                atomic_write_text(wb_cache, json.dumps(native_wb))
-                            _record_usage(engine, voice_name)
-                        elif engine == "elevenlabs":
-                            raw = tmp / f"s{idx}_{si}_raw.mp3"
-                            native_wb = _synth_elevenlabs(spoken, voice_name, raw, speed=spd)
-                            lead_shift = _measure_leading_trim_s(raw, threshold_db=-54.0, keep_s=0.02)
-                            _encode_cached(raw, f"{NEURAL_DSP},apad=pad_dur={gap:.3f}", cached)
-                            if native_wb:
-                                trimmed_speech = max(0.08, probe_duration(cached) - gap)
-                                adj = []
-                                for w in _split_multiword_wb(native_wb):
-                                    ws = max(0.0, round(w["start"] - lead_shift, 3))
-                                    we = min(trimmed_speech, max(ws + 0.04, round(w["end"] - lead_shift, 3)))
-                                    adj.append({"word": w["word"], "start": ws, "end": we})
-                                native_wb = adj
-                                atomic_write_text(wb_cache, json.dumps(native_wb))
-                            _record_usage(engine, voice_name)
-                        elif engine == "openai":
-                            raw = tmp / f"s{idx}_{si}_raw.mp3"
-                            _synth_openai_tts(spoken, voice_name, spd, raw, role=scene_role)
-                            _encode_cached(raw, f"{NEURAL_DSP},apad=pad_dur={gap:.3f}", cached)
-                            _record_usage(engine, voice_name)
                         else:
                             raw = tmp / f"s{idx}_{si}_raw.wav"
                             run_cmd(["espeak-ng", "-s", str(int(162 * spd)), "-p", "46", "-w", str(raw), spoken])

@@ -1,4 +1,4 @@
-/* Exhibit B Apex Studio v15.0 — 18 Elite Broadcast Archetypes + Gouache Living SVG Props + Natural Earth 110m Cartography */
+/* Exhibit B Apex Studio v15.0 — 12 Elite Broadcast Archetypes + Gouache Living SVG Props + Natural Earth 110m Cartography */
 (() => {
   'use strict';
 
@@ -8,7 +8,7 @@
     clamp, easeOut, easeInOut, smoothstep, spring, step12, esc, escTypo, safeColor, iconSVG, isDarkTheme, getAnnotationStyle,
     getBeats, buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
     renderRoughHighlightSVG, renderCurvedArrowSVG, renderKickerHTML,
-    renderCalloutPinSVG, renderArtStageHTML, _resolveArtVideoFrame,
+    renderCalloutPinSVG, renderArtStageHTML,
   } = EB;
 
   function richTitle(raw) {
@@ -189,7 +189,14 @@
 
   EB.buildSceneHTML = function buildSceneHTML(idx, sc, meta, lt, ev, plan, assets, tkey, accent) {
     const rawType = String(sc.type || 'title').toLowerCase();
-    const LEGACY_ALIAS = { dossier: 'receipt_tear', receipt: 'receipt_tear', split_evidence: 'receipt_tear', object_proof: 'receipt_tear', map_route: 'map_3d', geo_card: 'map_3d', desk_collage: 'spatial_board', flow: 'spatial_board', diagram: 'spatial_board', exploded_view: 'xray_reveal', layered_anatomy: 'xray_reveal', split_reveal: 'xray_reveal', redacted_memo: 'document_zoom', classified_file: 'document_zoom', word_act_out: 'kinetic_type', act_out: 'kinetic_type', scale: 'compare', balance: 'compare' };
+    const LEGACY_ALIAS = {
+      dossier: 'receipt_tear', receipt: 'receipt_tear', split_evidence: 'receipt_tear', object_proof: 'receipt_tear', statement_shock: 'receipt_tear',
+      map_route: 'map_3d', geo_card: 'map_3d',
+      exploded_view: 'xray_reveal', layered_anatomy: 'xray_reveal', split_reveal: 'xray_reveal',
+      redacted_memo: 'document_zoom', classified_file: 'document_zoom', chat_thread: 'document_zoom', notification_shock: 'document_zoom', search_bar: 'document_zoom', browser_receipt: 'document_zoom',
+      kinetic_type: 'match_cut', type_slam: 'match_cut', word_act_out: 'match_cut', act_out: 'match_cut',
+      scale: 'compare', balance: 'compare', spatial_board: 'title', canvas_tour: 'title', desk_collage: 'title', flow: 'title', diagram: 'title', steps: 'title', timeline: 'title',
+    };
     const isMetricAlias = ['bars', 'bar_chart', 'race_counter', 'ticker_tape', 'market_scroll', 'unit_grid', 'waffle'].includes(rawType);
     const stype = LEGACY_ALIAS[rawType] || (isMetricAlias ? ((Array.isArray(sc.points) && sc.points.length) || (Array.isArray(sc.values) && sc.values.length) ? 'chart' : 'stat') : rawType);
     const isLast = idx >= ((plan.scenes || []).length - 1);
@@ -216,7 +223,7 @@
     if (['title', 'hero', 'hook_title', 'cta_outro', 'art'].includes(stype)) {
       const hasBg = Boolean(assets[`bg:${idx}`]);
       const animProp = sc.animated_prop ? String(sc.animated_prop).toLowerCase() : '';
-      const hasArt = Boolean(animProp || assets[`cutout:${idx}`] || assets[`art:${idx}`] || (assets[`vid_frames:${idx}`] && assets[`vid_frames:${idx}`].length));
+      const hasArt = Boolean(animProp || assets[`cutout:${idx}`] || assets[`art:${idx}`]);
       const headline = sc.headline || sc.quote || sc.title || plan.title || '';
       const layoutMode = String(sc.layout || '').toLowerCase();
       const lt12 = step12(lt);
@@ -286,7 +293,7 @@
 
     // 2. STAT / BIG_STAT (Crisp 0.65s Settle + Working Horizontal Swiss Proportional Bar for 2–3 Segments)
     if (stype === 'stat' || stype === 'big_stat') {
-      const hasArt = Boolean(assets[`cutout:${idx}`] || assets[`art:${idx}`] || (assets[`vid_frames:${idx}`] && assets[`vid_frames:${idx}`].length));
+      const hasArt = Boolean(assets[`cutout:${idx}`] || assets[`art:${idx}`]);
       const val = Number(sc.value ?? 0);
       const revAt = sc.reveal_word ? Number(ev.reveal_at || 0) : 0;
       let numStr, ringP;
@@ -654,246 +661,7 @@
       </div>`;
     }
 
-    // 10. STATEMENT_SHOCK
-    if (stype === 'statement_shock') {
-      const rows = (sc.rows || sc.items || []).slice(0, 5);
-      const focusP = isF0 ? 1 : easeOut((lt - 0.34) / 0.45);
-      const circP = isF0 ? 1 : easeOut((lt - (beatCircle ? beatCircle.at_s : ev.hi_delay)) / 0.42);
-      const dash = 460;
-      return `<div class="sc-wrap" style="padding-top:8px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
-        ${renderKickerHTML(sc)}
-        ${sc.title ? `<div class="sc-title" style="font-size:58px;">${richTitle(sc.title)}</div>` : ''}
-        <div class="statement-card depth-mid">
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:2.5px solid var(--ink);margin-bottom:10px;">
-            <div>
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:700;letter-spacing:0.1em;color:var(--ink);text-transform:uppercase;">${esc(sc.issuer || 'MONTHLY STATEMENT // ITEMIZED')}</div>
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--muted);margin-top:3px;">${esc(sc.account_ref || 'ACCT #4910-882 • VERIFIED RECORD')}</div>
-            </div>
-            <div style="padding:6px 12px;border-radius:6px;background:var(--alt);border:1.5px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--muted);">${esc(sc.date || '2026')}</div>
-          </div>
-          ${rows.map(r => {
-            const flag = Boolean(r.highlight || r.flagged);
-            const dimCls = (!flag && focusP > 0.35) ? 'dimmed' : '';
-            const flgCls = (flag && focusP > 0.25) ? 'flagged' : '';
-            return `<div class="stmt-row ${dimCls} ${flgCls}">
-              <div style="display:flex;flex-direction:column;">
-                <span style="font-weight:${flag ? 700 : 500};color:${flag ? 'var(--accent)' : 'var(--ink)'};">${esc(r.label)}</span>
-                ${r.note ? `<span style="font-size:16px;color:var(--muted);margin-top:2px;">${esc(r.note)}</span>` : ''}
-              </div>
-              <div style="position:relative;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:24px;color:${flag ? 'var(--accent)' : 'var(--ink)'};padding:4px 10px;">
-                ${esc(r.value)}
-                ${flag && circP > 0.04 ? `<svg viewBox="0 0 180 64" preserveAspectRatio="none" style="position:absolute;left:-14px;top:-10px;width:calc(100% + 28px);height:calc(100% + 20px);pointer-events:none;overflow:visible;">
-                  <path d="M 24 10 C 86 2, 168 6, 172 32 C 175 56, 98 62, 26 56 C 4 54, 4 16, 36 10" fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round"
-                        stroke-dasharray="${dash}" stroke-dashoffset="${(dash * (1 - circP)).toFixed(1)}" />
-                </svg>` : ''}
-              </div>
-            </div>`;
-          }).join('')}
-          ${sc.callout && circP > 0.45 ? `<div style="margin-top:16px;display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:10px;background:var(--accent);color:var(--accent-fg);font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">● &nbsp;${esc(sc.callout)}</div>` : ''}
-        </div>
-        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
-      </div>`;
-    }
-
-    // 11. CHAT_THREAD (SMS / Bank Alert / Corporate Memo / Slack Leak)
-    if (stype === 'chat_thread' || stype === 'notification_shock') {
-      const msgs = (sc.messages || sc.items || []).slice(0, 5);
-      const stepS = Math.min(0.62, Math.max(0.28, (meta.dur * 0.68) / Math.max(1, msgs.length)));
-      return `<div class="sc-wrap" style="padding-top:8px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
-        ${renderKickerHTML(sc)}
-        ${sc.title ? `<div class="sc-title" style="font-size:58px;">${richTitle(sc.title)}</div>` : ''}
-        <div class="chat-shell depth-mid">
-          <div class="chat-header">
-            <span style="color:var(--ink);">● &nbsp;${esc(sc.channel || 'VERIFIED THREAD // EXHIBIT')}</span>
-            <span style="color:var(--muted);">${esc(sc.date || 'TODAY')}</span>
-          </div>
-          <div class="chat-body">
-            ${msgs.map((m, mi) => {
-              const tIn = (idx === 0 && mi <= 1) ? mi * 0.05 : mi * stepS;
-              if (lt < tIn && mi > (idx === 0 ? 1 : 0)) return '';
-              const me = (isF0 && mi <= 1) ? 1 : spring(vt - tIn, 230, 18);
-              const side = String(m.side || (mi % 2 === 0 ? 'incoming' : 'outgoing')).toLowerCase();
-              const flag = Boolean(m.highlight || m.flagged);
-              const cls = flag ? 'flagged' : (side === 'outgoing' || side === 'right' ? 'outgoing' : 'incoming');
-              return `<div class="chat-bubble ${cls}" style="transform:translateY(${((1 - me) * 18).toFixed(1)}px) scale(${(0.95 + 0.05 * me).toFixed(3)});opacity:${clamp(me * 1.4, 0, 1).toFixed(2)};">
-                ${(m.sender || m.time) ? `<div class="chat-meta">${esc(m.sender || '')}${m.sender && m.time ? '  •  ' : ''}${esc(m.time || '')}</div>` : ''}
-                <div style="font-weight:${flag ? 700 : 500};">${esc(m.text || m.label || '')}</div>
-              </div>`;
-            }).join('')}
-          </div>
-        </div>
-        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
-      </div>`;
-    }
-
-    // 22. SEARCH_BAR (Johnny Harris / Vox Investigative Search + Lifted Filing Card)
-    if (stype === 'search_bar' || stype === 'browser_receipt') {
-      const fullQ = String(sc.query || sc.headline || 'SEC 10-K hidden fees');
-      const typeP = isF0 ? 1 : clamp((vt - 0.04) / Math.min(1.05, meta.dur * 0.36), 0, 1);
-      const shownQ = fullQ.slice(0, Math.max(1, Math.round(fullQ.length * typeP)));
-      const resP = isF0 ? 1 : spring(vt - (idx === 0 ? 0.04 : Math.min(0.85, meta.dur * 0.28)), 200, 18);
-      const hiP = isF0 ? 1 : easeOut((lt - Math.max(ev.hi_delay, 0.95)) / 0.45);
-      const blink = Math.floor(lt * 3) % 2 === 0;
-      const snip = String(sc.snippet || sc.clause || '');
-      let snipHtml = esc(snip);
-      if (sc.highlight && hiP > 0.04) {
-        const ndl = String(sc.highlight);
-        const pos = snip.toLowerCase().indexOf(ndl.toLowerCase());
-        if (pos !== -1) {
-          snipHtml = `${esc(snip.slice(0, pos))}<span style="background:linear-gradient(to right,var(--hi-marker) ${(hiP * 100).toFixed(0)}%,transparent ${(hiP * 100).toFixed(0)}%);border-radius:4px;padding:0 3px;font-weight:700;color:var(--ink);">${esc(snip.slice(pos, pos + ndl.length))}</span>${esc(snip.slice(pos + ndl.length))}`;
-        }
-      }
-      return `<div class="sc-wrap" style="padding-top:12px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
-        ${renderKickerHTML(sc)}
-        ${sc.title ? `<div class="sc-title" style="font-size:58px;">${richTitle(sc.title)}</div>` : ''}
-        <div class="search-input-box depth-mid">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
-          <div class="search-query-text">${esc(shownQ)}${typeP < 1 || blink ? '<span class="search-cursor"></span>' : ''}</div>
-        </div>
-        ${resP > 0.04 ? `
-          <div class="search-result-card depth-front" style="transform:translateY(${((1 - resP) * 32).toFixed(1)}px);opacity:${clamp(resP * 1.4, 0, 1).toFixed(2)};">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:15px;letter-spacing:0.09em;color:var(--muted);margin-bottom:10px;text-transform:uppercase;">
-              <span>${esc(sc.result_url || 'SEC.GOV // ARCHIVAL FILING')}</span>
-              <span style="color:var(--accent);font-weight:700;">${esc(sc.result_tag || 'VERIFIED')}</span>
-            </div>
-            <div style="font-family:'Instrument Serif',serif;font-size:46px;line-height:1.08;color:var(--ink);margin-bottom:14px;">${esc(sc.result_title || sc.title || '')}</div>
-            <div style="font-size:24px;line-height:1.45;color:var(--muted);">${snipHtml}</div>
-            ${sc.callout ? `<div style="margin-top:20px;display:inline-flex;padding:9px 18px;border-radius:10px;background:var(--accent);color:var(--accent-fg);font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">${esc(sc.callout)}</div>` : ''}
-          </div>` : ''}
-        ${sc.source_note ? `<div class="sc-source">SOURCE: ${esc(sc.source_note)}</div>` : ''}
-      </div>`;
-    }
-
-    // 13. KINETIC_TYPE (Full-Stage Apple Editorial Word-Synced Typographic Slam)
-    if (stype === 'kinetic_type' || stype === 'type_slam') {
-      const lines = (sc.lines || [sc.word || sc.headline || sc.title || plan.title || 'LOOK CLOSER']).slice(0, 4);
-      const n = Math.max(1, lines.length);
-      const step = (meta.dur * 0.68) / n;
-      return `<div class="sc-wrap" style="padding-top:16px;opacity:${exitOp};">
-        ${renderKickerHTML(sc)}
-        <div class="kinetic-stage">
-          ${lines.map((ln, li) => {
-            const obj = typeof ln === 'string' ? { text: ln } : ln;
-            const tIn = obj.at_s != null ? Number(obj.at_s) : li * step;
-            if (lt < tIn && li > 0) return '';
-            const sp = (isF0 && li === 0) ? 1 : spring(lt - tIn + (li === 0 && idx === 0 ? 0.25 : 0), 260, 17);
-            const hi = Boolean(obj.accent || obj.highlight || li === n - 1);
-            const sz = String(obj.text || '').length > 18 ? 78 : 108;
-            return `<div class="kinetic-line" style="font-size:${sz}px;margin-bottom:12px;color:${hi ? 'var(--accent)' : 'var(--ink)'};font-style:${hi ? 'italic' : 'normal'};transform:translateY(${((1 - sp) * 26).toFixed(1)}px) scale(${(0.94 + 0.06 * sp).toFixed(3)});opacity:${clamp(sp * 1.4, 0, 1).toFixed(2)};">
-              ${esc(obj.text || '')}
-            </div>`;
-          }).join('')}
-          ${sc.subtext ? `<div class="sc-sub" style="margin-top:22px;font-size:28px;">${esc(sc.subtext)}</div>` : ''}
-        </div>
-      </div>`;
-    }
-
-    // 14. SPATIAL_BOARD / CANVAS_TOUR (Continuous 2.1x Drafting-Table World + Reading-Hold Weighted Stops + True Path Draw + DOF)
-    if (stype === 'spatial_board' || stype === 'canvas_tour') {
-      const rawNodes = (sc.nodes || sc.clues || sc.steps || sc.polaroids || sc.items || []).slice(0, 4);
-      const fallbackNodes = [
-        { tag: 'CLUE 01', title: 'Sticker Price', value: '$149', desc: 'Displayed at checkout' },
-        { tag: 'CLUE 02', title: 'Hidden Line', value: '+$52', desc: 'Added after card entry' },
-        { tag: 'VERDICT', title: 'True Total', value: '$201', desc: '+34.9% effective markup', highlight: true },
-      ];
-      const nodes = rawNodes.length >= 2 ? rawNodes : fallbackNodes;
-      const layoutPresets = [
-        { x: 110, y: 110, rot: -1.1 },
-        { x: 600, y: 310, rot: 0.9 },
-        { x: 1060, y: 130, rot: -0.8 },
-        { x: 600, y: 570, rot: 0.7 },
-      ];
-      const nodeW = 396;
-      const placed = nodes.map((nd, ni) => {
-        const lp = layoutPresets[ni % layoutPresets.length];
-        return {
-          ...nd,
-          x: Number(nd.x ?? lp.x),
-          y: Number(nd.y ?? lp.y),
-          rot: Number(nd.rot ?? lp.rot),
-          cx: Number(nd.x ?? lp.x) + (nodeW / 2),
-          cy: Number(nd.y ?? lp.y) + 120,
-          imgSrc: assets[`desk:${idx}:${ni}`] || '',
-        };
-      });
-
-      // Reading-hold weighted camera timeline (Klik Anim A12: heavier text nodes hold longer!)
-      const stopTexts = placed.map(n => `${n.title || ''} ${n.value || ''} ${n.desc || ''}`).concat(['Overview']);
-      const stopStarts = M.computeReadingWeights
-        ? M.computeReadingWeights(stopTexts, meta.dur, 0.35)
-        : stopTexts.map((_, i) => i * (meta.dur / stopTexts.length));
-      const nStops = stopStarts.length;
-      let sIdx = 0;
-      for (let i = 0; i < nStops; i++) {
-        if (lt >= stopStarts[i]) sIdx = i;
-      }
-      const curStart = stopStarts[sIdx] || 0;
-      const nextStart = sIdx + 1 < nStops ? stopStarts[sIdx + 1] : meta.dur;
-      const segDur = Math.max(0.45, nextStart - curStart);
-      const segFrac = clamp((lt - curStart) / segDur, 0, 1);
-      const moveP = easeInOut(clamp((segFrac - 0.08) / 0.44, 0, 1));
-
-      const vpW = stageW, vpH = 740;
-      const focusZ = isNarrow ? 1.02 : 1.12;
-      const camStops = placed.map(p => ({ fx: p.cx, fy: p.cy + 14, z: focusZ }));
-      const minX = Math.min(...placed.map(p => p.x));
-      const maxX = Math.max(...placed.map(p => p.x + nodeW));
-      const minY = Math.min(...placed.map(p => p.y));
-      const maxY = Math.max(...placed.map(p => p.y + 260));
-      const spanW = Math.max(820, maxX - minX + 120);
-      const spanH = Math.max(540, maxY - minY + 120);
-      const overviewZ = clamp(Math.min((vpW - 54) / spanW, (vpH - 70) / spanH), 0.44, 0.78);
-      camStops.push({ fx: (minX + maxX) / 2, fy: (minY + maxY) / 2, z: overviewZ });
-
-      const fromCam = camStops[Math.max(0, sIdx - 1)];
-      const toCam = camStops[sIdx];
-      const useInterp = sIdx > 0;
-      const fx = useInterp ? fromCam.fx + (toCam.fx - fromCam.fx) * moveP : toCam.fx;
-      const fy = useInterp ? fromCam.fy + (toCam.fy - fromCam.fy) * moveP : toCam.fy;
-      const cz = useInterp ? fromCam.z + (toCam.z - fromCam.z) * moveP : toCam.z;
-
-      const tx = (vpW / 2) - fx * cz;
-      const ty = (vpH / 2) - fy * cz;
-      const isOverview = sIdx === placed.length;
-
-      // Progressive catenary-sag causal yarn strings using pathLength="100"
-      const stringsSVG = placed.slice(0, -1).map((a, i) => {
-        const b = placed[i + 1];
-        const mx = (a.cx + b.cx) / 2;
-        const my = (a.cy + b.cy) / 2 + 46;
-        const tStart = (stopStarts[i] || 0) + 0.18;
-        const lineP = isF0 && i === 0 ? 0.85 : clamp((lt - tStart) / Math.max(0.35, (stopStarts[i + 1] - tStart) * 0.65), 0, 1);
-        return `<path d="M ${a.cx} ${a.y + 6} Q ${mx} ${my} ${b.cx} ${b.y + 6}" pathLength="100" fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="${(100 * (1 - lineP)).toFixed(2)}" opacity="${lineP > 0.02 ? '0.92' : '0'}" />`;
-      }).join('');
-
-      return `<div class="sc-wrap" style="padding-top:4px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
-        ${renderKickerHTML(sc)}
-        ${sc.title ? `<div class="sc-title" style="font-size:52px;margin-bottom:12px;">${richTitle(sc.title)}</div>` : ''}
-        <div class="spatial-board-viewport depth-mid" style="height:${vpH}px;">
-          <div class="spatial-board-world" style="transform:translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${cz.toFixed(4)});">
-            <svg viewBox="0 0 1680 980" style="position:absolute;inset:0;width:1680px;height:980px;pointer-events:none;overflow:visible;">
-              ${stringsSVG}
-            </svg>
-            ${placed.map((nd, ni) => {
-              const isAct = isOverview || ni === sIdx || (moveP < 0.85 && ni === sIdx - 1);
-              const isDim = !isOverview && !isAct;
-              const hi = Boolean(nd.highlight);
-              return `<div class="sb-node ${isAct ? 'active-focus' : ''} ${isDim ? 'dim-bg depth-back' : ''}" style="left:${nd.x}px;top:${nd.y}px;transform:rotate(${nd.rot}deg);${hi ? 'border-top-color:var(--accent);' : ''}">
-                <div class="sb-pin"></div>
-                ${nd.tag ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.14em;color:${hi ? 'var(--accent)' : 'var(--ochre)'};text-transform:uppercase;margin-bottom:6px;">${escTypo(nd.tag)}</div>` : ''}
-                ${nd.imgSrc ? `<div style="width:100%;height:142px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${nd.imgSrc}" style="max-width:100%;max-height:138px;object-fit:contain;" /></div>` : ''}
-                ${nd.value ? `<div style="font-family:'Instrument Serif',serif;font-size:62px;line-height:0.96;color:${hi ? 'var(--accent)' : 'var(--ink)'};margin-bottom:4px;">${escTypo(nd.value)}</div>` : ''}
-                <div style="font-family:'Instrument Serif',serif;font-size:32px;line-height:1.08;color:var(--ink);">${escTypo(nd.title || '')}</div>
-                ${nd.desc ? `<div style="font-family:'Inter',sans-serif;font-size:18px;line-height:1.3;color:var(--muted);margin-top:6px;">${escTypo(nd.desc)}</div>` : ''}
-              </div>`;
-            }).join('')}
-          </div>
-        </div>
-        ${sc.source_note ? `<div class="sc-source">SOURCE: ${escTypo(sc.source_note)}</div>` : ''}
-      </div>`;
-    }
-
-    // 15. MAP_3D / ATLAS_ORBIT (Johnny Harris CSS-3D Natural Earth 110m Cartography + Corrected 3D-Locked Pins + Yarn-Tethered Polaroids)
+    // 10. MAP_3D / ATLAS_ORBIT (Johnny Harris CSS-3D Natural Earth 110m Cartography + Corrected 3D-Locked Pins + Yarn-Tethered Polaroids)
     if (stype === 'map_3d' || stype === 'atlas_orbit') {
       const rawStops = (sc.stops || sc.pins || [
         { label: sc.origin || 'SHENZHEN', sub: sc.origin_sub || 'BASE ASSEMBLY', lat: 22.5, lon: 114.1 },
@@ -1109,11 +877,10 @@
       </div>`;
     }
 
-    // 17. XRAY_REVEAL / ANATOMY_SPLIT (Brushed-Brass Magnifying Loupe — Beat-Filtered + Smooth Glide + Video/SVG Support + GPU Transform)
+    // 12. XRAY_REVEAL / ANATOMY_SPLIT (Brushed-Brass Magnifying Loupe — Beat-Filtered + Smooth Glide + SVG Support + GPU Transform)
     if (stype === 'xray_reveal' || stype === 'anatomy_split') {
       const animProp = sc.animated_prop ? String(sc.animated_prop).toLowerCase() : '';
-      const vidSrc = _resolveArtVideoFrame ? _resolveArtVideoFrame(idx, lt, assets) : '';
-      const baseSrc = vidSrc || assets[`cutout:${idx}`] || assets[`art:${idx}`] || assets[`before:${idx}`] || '';
+      const baseSrc = assets[`cutout:${idx}`] || assets[`art:${idx}`] || assets[`before:${idx}`] || '';
       const xrSrc = assets[`xray:${idx}`] || assets[`after:${idx}`] || baseSrc;
       const lt12 = step12(lt);
       const radius = Number(sc.loupe_radius || (isNarrow ? 108 : 122));
@@ -1185,27 +952,12 @@
       </div>`;
     }
 
-    // 18. STEPS / TIMELINE (Editorial Brass Spine + Frame-0 Settled Default Fallback)
-    const items = (sc.steps || sc.milestones || sc.stops || sc.tiers || []).slice(0, 4);
-    const active = items.length ? Math.min(items.length - 1, Math.floor((lt / Math.max(meta.dur, 0.1)) * items.length)) : 0;
-    return `<div class="sc-wrap" style="padding-top:8px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
+    // Default fallback: clean editorial card
+    const fallbackHeadline = sc.headline || sc.title || sc.quote || plan.title || '';
+    return `<div class="sc-wrap" style="padding-top:16px;transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">
       ${renderKickerHTML(sc)}
-      ${sc.title ? `<div class="sc-title" style="font-size:60px;">${richTitle(sc.title)}</div>` : ''}
-      <div style="position:relative;display:flex;flex-direction:column;gap:16px;">
-        <div style="position:absolute;left:58px;top:36px;bottom:36px;width:2px;background:var(--border);z-index:0;"></div>
-        ${items.map((st, i) => {
-          const se = isF0 ? 1 : spring(lt - 0.06 - (M.siblingStaggerSec ? M.siblingStaggerSec(i, 0.11, 41) : i * 0.13));
-          const act = i === active;
-          const num = String(st.num || st.year || String(i + 1).padStart(2, '0'));
-          return `<div class="depth-mid" style="position:relative;z-index:1;display:flex;align-items:center;gap:22px;background:${act ? 'var(--surface)' : 'var(--alt)'};border:1px solid ${act ? 'var(--accent)' : 'var(--border)'};border-left:${act ? '4px solid var(--accent)' : '1px solid var(--border)'};border-radius:var(--card-radius);padding:${items.length <= 3 ? '20px 26px' : '15px 22px'};box-shadow:${act ? 'var(--shadow-soft)' : 'none'};transform:translate3d(0,${((1 - se) * 16).toFixed(1)}px,0);">
-            <div style="width:72px;height:72px;border-radius:var(--card-radius);background:${act ? 'var(--accent)' : 'var(--surface)'};border:1px solid ${act ? 'var(--accent)' : 'var(--border)'};color:${act ? 'var(--accent-fg)' : 'var(--muted)'};display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:${num.length > 2 ? 20 : 26}px;font-weight:700;flex-shrink:0;">${esc(num)}</div>
-            <div style="min-width:0;">
-              <div style="font-family:'Instrument Serif',serif;font-size:${items.length <= 3 ? 38 : 34}px;line-height:1.08;color:${act ? 'var(--ink)' : 'var(--muted)'};">${escTypo(st.title || '')}</div>
-              ${st.desc ? `<div style="font-size:21px;line-height:1.3;color:var(--muted);margin-top:4px;">${escTypo(st.desc)}</div>` : ''}
-            </div>
-          </div>`;
-        }).join('')}
-      </div>
+      <div class="rich-hl depth-front" style="font-size:74px;margin-top:8px;">${richTitle(fallbackHeadline)}</div>
+      ${sc.subtext ? `<div class="sc-sub" style="margin-top:16px;">${escTypo(sc.subtext)}</div>` : ''}
     </div>`;
   };
 })();

@@ -419,7 +419,7 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
             and (h.get("types") or [None])[0] == types[0]
             for h in hist[-3:]
         ):
-            deduct("craft", 4, "last 3 episodes used identical opening archetype + polarity + preset (rotate match_cut/desk_collage/chat_thread/noir opener)")
+            deduct("craft", 4, "last 3 episodes used identical opening archetype + polarity + preset (rotate match_cut/receipt_tear/document_zoom/noir opener)")
         elif len(hist) >= 5 and sum(
             1 for h in hist[-10:]
             if h.get("preset", "exhibit_b") == preset_now and h.get("mood", "warm") == mood_now

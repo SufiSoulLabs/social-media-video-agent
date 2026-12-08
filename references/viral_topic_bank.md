@@ -6,17 +6,17 @@ Every topic below is pre-screened against the **5 Viral Multipliers** (*Everyday
 
 ## Niche 1: US Hidden Money & Consumer Math (Highest Saves + DM Sends)
 1. **The $5.75 Latte Receipt** — *Frame-0:* Coffee cup cutout + X-Ray | *Archetypes:* `scale` → `waterfall` → `unit_grid` → `dossier`
-2. **Why Airline Basic Economy Costs More Than Main Cabin** — *Frame-0:* Boarding pass `statement_shock` + circled fee | *Archetypes:* `document_zoom` → `waterfall` → `compare`
+2. **Why Airline Basic Economy Costs More Than Main Cabin** — *Frame-0:* Boarding pass `receipt_tear` + circled fee | *Archetypes:* `document_zoom` → `waterfall` → `compare`
 3. **The 4.2-Second Credit Card Swipe Tax Every Shopper Pays** — *Frame-0:* Matte credit card cutout + X-Ray chip | *Archetypes:* `flow` → `unit_grid` → `stat`
 4. **Airport Bottled Water's 1,900% Markup Architecture** — *Frame-0:* Water bottle cutout + callout pin | *Archetypes:* `scale` → `waterfall` → `dossier`
-5. **The 72-Hour Subscription Auto-Renewal Clause** — *Frame-0:* Torn contract `statement_shock` | *Archetypes:* `document_zoom` → `bars` → `stat`
+5. **The 72-Hour Subscription Auto-Renewal Clause** — *Frame-0:* Torn contract `receipt_tear` | *Archetypes:* `document_zoom` → `bars` → `stat`
 6. **Why Movie Theater Popcorn Subsidizes The Entire Ticket** — *Frame-0:* Striped popcorn bucket cutout | *Archetypes:* `scale` → `unit_grid` → `waterfall`
 7. **Grocery Store Shrinkflation Math: Same Box, 18% Less Product** — *Frame-0:* Cereal box cutout + X-Ray fill line | *Archetypes:* `split_reveal` → `race_counter` → `dossier`
-8. **The $0 Delivery Fee Illusion on Food Apps** — *Frame-0:* Takeout bag + `statement_shock` itemized bill | *Archetypes:* `statement_shock` → `waterfall` → `compare`
+8. **The $0 Delivery Fee Illusion on Food Apps** — *Frame-0:* Takeout bag + `receipt_tear` itemized bill | *Archetypes:* `receipt_tear` → `waterfall` → `compare`
 9. **Why Concert "Service Fees" Exceed 34% of Face Value** — *Frame-0:* Concert stub cutout + crimson strike | *Archetypes:* `waterfall` → `flow` → `document_zoom`
 10. **The Silent Cost of Paying Rent on a 12-Month vs 14-Month Lease** — *Frame-0:* Brass apartment key cutout | *Archetypes:* `compare` → `bars` → `dossier`
-11. **Why Hospital Bills Charge $38 for One Single Aspirin** — *Frame-0:* Hospital invoice `statement_shock` | *Archetypes:* `statement_shock` → `race_counter` → `document_zoom`
-12. **How Hotel "Resort Fees" Dodge Booking Site Rankings** — *Frame-0:* Vintage room key tag cutout | *Archetypes:* `match_cut` → `statement_shock` → `waterfall`
+11. **Why Hospital Bills Charge $38 for One Single Aspirin** — *Frame-0:* Hospital invoice `receipt_tear` | *Archetypes:* `receipt_tear` → `race_counter` → `document_zoom`
+12. **How Hotel "Resort Fees" Dodge Booking Site Rankings** — *Frame-0:* Vintage room key tag cutout | *Archetypes:* `match_cut` → `receipt_tear` → `waterfall`
 
 ## Niche 2: Brand & Design Psychology (Highest Shares + Broad Reach)
 13. **Why Apple Tilts Every Store Laptop Exactly 70–76 Degrees** — *Frame-0:* Aluminum laptop cutout + X-Ray hinge | *Archetypes:* `newspaper` → `desk_collage` → `dossier` → `flow`
@@ -37,10 +37,10 @@ Every topic below is pre-screened against the **5 Viral Multipliers** (*Everyday
 26. **Why Free Mobile Games Make More Than $70 Console Hits** — *Frame-0:* Brass coin stack cutout | *Archetypes:* `race_counter` → `unit_grid` → `flow`
 27. **How Cloud Egress Fees Lock Companies In Forever** — *Frame-0:* Padlocked server rack cutout | *Archetypes:* `document_zoom` → `waterfall` → `compare`
 28. **Why Printers Are Sold at a Loss to Sell $4,000-Per-Gallon Ink** — *Frame-0:* Ink cartridge cutout + X-Ray microchip | *Archetypes:* `scale` → `race_counter` → `dossier`
-29. **The 30% App Store Toll Hidden Inside Your Subscriptions** — *Frame-0:* Smartphone statement `statement_shock` | *Archetypes:* `waterfall` → `compare` → `document_zoom`
+29. **The 30% App Store Toll Hidden Inside Your Subscriptions** — *Frame-0:* Smartphone statement `receipt_tear` | *Archetypes:* `waterfall` → `compare` → `document_zoom`
 30. **Why Every Tech Company Switched From Ownership to Subscriptions** — *Frame-0:* Vintage software CD vs cloud receipt | *Archetypes:* `race_counter` → `scale` → `dossier`
 31. **The Real Reason Smartphone Storage Tiers Jump $200 for $8 of Flash** — *Frame-0:* Microchip wafer cutout + callout | *Archetypes:* `scale` → `waterfall` → `bars`
-32. **How Streaming Services Quietly Re-Invented Cable TV Bundles** — *Frame-0:* Vintage TV remote cutout | *Archetypes:* `chart` → `statement_shock` → `compare`
+32. **How Streaming Services Quietly Re-Invented Cable TV Bundles** — *Frame-0:* Vintage TV remote cutout | *Archetypes:* `chart` → `receipt_tear` → `compare`
 33. **Why Your Car's Heated Seats Already Have the Hardware Installed** — *Frame-0:* Car key fob cutout + X-Ray | *Archetypes:* `document_zoom` → `flow` → `quote`
 34. **How One Tiny Undersea Cable Carries 95% of Global Finance** — *Frame-0:* Cross-section fiber cable cutout | *Archetypes:* `map_route` → `unit_grid` → `stat`
 35. **Why "Free" Two-Day Shipping Raises Every Base Price by 14%** — *Frame-0:* Cardboard shipping box cutout + X-Ray | *Archetypes:* `waterfall` → `compare` → `dossier`
@@ -64,14 +64,14 @@ Every topic below is pre-screened against the **5 Viral Multipliers** (*Everyday
 49. **Why Staying at One Company Costs You 50% in Lifetime Earnings** — *Frame-0:* Brass staircase / offer letter cutout | *Archetypes:* `race_counter` → `scale` → `steps`
 50. **The 15-Second Salary Anchoring Mistake 80% of Candidates Make** — *Frame-0:* Fountain pen signing offer sheet | *Archetypes:* `compare` → `dossier` → `steps`
 51. **Why Index Funds Beat 88% of Paid Wall Street Managers Over 15 Years** — *Frame-0:* Brass balance scale (fees vs returns) | *Archetypes:* `unit_grid` → `chart` → `waterfall`
-52. **How a 1% Investment Fee Eats 28% of Your Retirement** — *Frame-0:* Torn compound statement `statement_shock` | *Archetypes:* `race_counter` → `waterfall` → `stat`
+52. **How a 1% Investment Fee Eats 28% of Your Retirement** — *Frame-0:* Torn compound statement `receipt_tear` | *Archetypes:* `race_counter` → `waterfall` → `stat`
 53. **The 3-Line Email Structure Busy Executives Actually Reply To** — *Frame-0:* Typewriter envelope cutout | *Archetypes:* `compare` → `steps` → `quote`
 54. **Why Buying a 3-Year-Old Car Saves 40% With 85% of the Life Left** — *Frame-0:* Car key & depreciation curve | *Archetypes:* `chart` → `scale` → `dossier`
 55. **The Hidden Tax Difference Between W-2 Income and Long-Term Capital Gains** — *Frame-0:* Archival IRS 1040 ledger cutout | *Archetypes:* `compare` → `bars` → `unit_grid`
 56. **Why Credit Utilization Above 30% Drops Your Score Overnight** — *Frame-0:* Vintage brass gauge cutout | *Archetypes:* `chart` → `steps` → `stat`
 57. **How Compounding Really Works: 90% Happens in the Final Quarter** — *Frame-0:* Brass coin stack cutout | *Archetypes:* `unit_grid` → `chart` → `quote`
 58. **Why Asking for One Specific Number Beats Giving a Range Every Time** — *Frame-0:* Hand-annotated negotiation dossier | *Archetypes:* `newspaper` → `compare` → `steps`
-59. **Why 0% APR Car Financing Costs More Than a Cash Discount** — *Frame-0:* Auto loan contract `statement_shock` | *Archetypes:* `statement_shock` → `waterfall` → `compare`
+59. **Why 0% APR Car Financing Costs More Than a Cash Discount** — *Frame-0:* Auto loan contract `receipt_tear` | *Archetypes:* `receipt_tear` → `waterfall` → `compare`
 60. **The Quiet Math of Renting vs Buying at 6.5% Mortgage Rates** — *Frame-0:* Brass house key & amortization ledger | *Archetypes:* `race_counter` → `waterfall` → `dossier`
 
 ---
@@ -79,7 +79,7 @@ Every topic below is pre-screened against the **5 Viral Multipliers** (*Everyday
 ## Newsroom 24h Trend-Jacking Dossier Prompts (30% of Sprint Calendar)
 
 Whenever a major economic, tech, or consumer story breaks, run `2` `google_search` queries for the primary filing/press release and ship within **24–72 hours** using one of these 4 instant frames:
-1. **Price Hike / Fee Change Frame:** `"[Company] just raised [item] by [X]%—here's the real margin on page [N] of their filing."` (`match_cut` → `statement_shock` → `waterfall`)
+1. **Price Hike / Fee Change Frame:** `"[Company] just raised [item] by [X]%—here's the real margin on page [N] of their filing."` (`match_cut` → `receipt_tear` → `waterfall`)
 2. **Macro Print (CPI / Fed / Tariff) Frame:** `"Inflation just printed [X]%, but your actual grocery basket moved [Y]%."` (`race_counter` → `unit_grid` → `dossier`)
 3. **Earnings / Layoff Shock Frame:** `"[Company] posted $[X]B profit the same week it cut [Y] jobs—look at this one chart."` (`newspaper` → `chart` → `scale`)
-4. **Viral Policy / Terms Change Frame:** `"You got an email from [Platform] yesterday. Line [N] quietly changed what you own."` (`statement_shock` → `document_zoom` → `compare`)
+4. **Viral Policy / Terms Change Frame:** `"You got an email from [Platform] yesterday. Line [N] quietly changed what you own."` (`receipt_tear` → `document_zoom` → `compare`)

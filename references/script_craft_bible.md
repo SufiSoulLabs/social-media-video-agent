@@ -8,11 +8,11 @@ A 100/100 visual engine with a 70/100 script gets 8,000 views. A 100/100 visual 
 
 **Never write a script and then hunt for visuals to fill it.** Build the **visual evidence sequence FIRST**, then write sparse spoken commentary that explains what the viewer's eye is already questioning:
 
-1. **Lock Frame 0's Physical Anchor:** One unmistakable, large physical object (`cutout: true` or living 15fps `animated_prop`), `title` with `layout: "masthead"`, rapid `match_cut` sequence, or archival receipt (`receipt_tear` / `statement_shock`) that creates instant visual tension on mute.
+1. **Lock Frame 0's Physical Anchor:** One unmistakable, large physical object (`cutout: true` or living 15fps `animated_prop`), `title` with `layout: "masthead"`, rapid `match_cut` sequence, or archival receipt (`receipt_tear` / `document_zoom`) that creates instant visual tension on mute.
 2. **Never Narrate the Headline Verbatim:**
    - *Bad:* Headline: `"Your $5.75 latte costs 38 cents"` | Narration: `"Your five dollar seventy-five latte costs thirty-eight cents."` (Redundant — viewer reads faster than you speak and swipes!)
    - *Top-0.1%:* Headline: `"$5.75 latte. *38¢* inside."` | Narration: `"Every morning, you hand a cafe five seventy-five for thirty-eight cents of coffee."` (Visual anchors the math; narration adds rhythm and agency.)
-3. **One Focal Turn Every <= 4.5s & Anti-Repetition Rule:** If a scene lasts `> 4.2s`, attach at least one word-synced beat (`beats[]`: `xray`, `callout`, `circle`, `strike`, `underline`, `arrow`, `stamp`, `camera_focus`) or an evolving archetype (`waterfall`, `receipt_tear`, `document_zoom`, `map_3d`, `xray_reveal`, `spatial_board`). Never repeat the same archetype or camera move 3× in a row (`qa_engine.py --lint-only` flags 3× streaks).
+3. **One Focal Turn Every <= 4.5s & Anti-Repetition Rule:** If a scene lasts `> 4.2s`, attach at least one word-synced beat (`beats[]`: `xray`, `callout`, `circle`, `strike`, `underline`, `arrow`, `stamp`, `camera_focus`) or an evolving archetype (`waterfall`, `receipt_tear`, `document_zoom`, `map_3d`, `xray_reveal`, `compare`). Never repeat the same archetype or camera move 3× in a row (`qa_engine.py --lint-only` flags 3× streaks).
 
 ---
 

@@ -3,7 +3,7 @@
 
 Assembles a clean, builder-rationale-free critic evidence bundle (qa_sheet.png,
 transition_sheet.png, 6-panel champion_parity.png, cover_4x5.png, story_card.png,
-carousel/slide_01..0N.png, preview.html, energy_profile.json, qa_report.json),
+carousel/slide_01..0N.png, energy_profile.json, qa_report.json),
 runs independent objective pixel/font/squint-hierarchy/right-rail/audio pre-checks,
 logs round-by-round progress into gauntlet_ledger.md, and emits the critic packet.
 """
@@ -169,7 +169,6 @@ def build_critic_packet(out_dir: Path) -> dict:
     car_slides = sorted((out_dir / "carousel").glob("slide_*.png")) if (out_dir / "carousel").exists() else []
     artifacts = {
         "video": str(out_dir / "final_video.mp4") if (out_dir / "final_video.mp4").exists() else None,
-        "preview_html": str(out_dir / "preview.html") if (out_dir / "preview.html").exists() else None,
         "qa_sheet": str(out_dir / "qa_sheet.png") if (out_dir / "qa_sheet.png").exists() else None,
         "transition_sheet": str(out_dir / "transition_sheet.png") if (out_dir / "transition_sheet.png").exists() else None,
         "champion_parity": str(champ_p) if champ_p and champ_p.exists() else None,
@@ -180,7 +179,7 @@ def build_critic_packet(out_dir: Path) -> dict:
         "carousel_closer": str(car_slides[-1]) if len(car_slides) >= 2 else None,
     }
     # champion_parity is MANDATORY in v15.0 (missing champion refs or parity sheet is a BLOCKER)
-    optional_keys = {"carousel_slide_01", "carousel_slide_02_resurface", "carousel_closer", "preview_html"}
+    optional_keys = {"carousel_slide_01", "carousel_slide_02_resurface", "carousel_closer"}
     missing = [k for k, v in artifacts.items() if v is None and k not in optional_keys]
 
     assets_dir = Path(__file__).resolve().parent.parent / "assets"

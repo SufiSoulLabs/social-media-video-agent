@@ -80,13 +80,8 @@
   }
 
   function resolveThemeKey(name) {
-    const k = String(name || 'paper')
-      .toLowerCase()
-      .replace('editorial_', '')
-      .replace('swiss_', '')
-      .replace('_tech', '')
-      .replace('kinetic_', '');
-    return ['paper', 'noir', 'blueprint', 'poster'].includes(k) ? k : 'paper';
+    const k = String(name || 'paper').toLowerCase();
+    return (k === 'noir' || k === 'dark' || k === 'blueprint') ? 'noir' : 'paper';
   }
 
   function resolvePreset(name) {
@@ -95,7 +90,7 @@
   }
 
   function isDarkTheme(tkey, hasBgPhoto) {
-    return Boolean(hasBgPhoto || tkey === 'noir' || tkey === 'blueprint');
+    return Boolean(hasBgPhoto || tkey === 'noir');
   }
 
   function getAccentColor(tkey, preset, override) {
@@ -105,8 +100,6 @@
     }
     const p = resolvePreset(preset);
     if (tkey === 'noir') return '#F2C56B';
-    if (tkey === 'blueprint') return '#38BDF8';
-    if (tkey === 'poster') return '#1D4ED8';
     if (p === 'terminal_noir') return '#9A3412';
     if (p === 'cartography') return '#B83227';
     return '#C62828';
@@ -465,18 +458,9 @@
     </div>`;
   }
 
-  function _resolveArtVideoFrame(idx, lt, assets) {
-    const frames = assets && assets[`vid_frames:${idx}`];
-    if (!Array.isArray(frames) || !frames.length) return '';
-    const vfps = Math.max(1, Number((assets && assets[`vid_fps:${idx}`]) || 12));
-    const fi = Math.floor(Math.max(0, lt) * vfps) % frames.length;
-    return frames[fi] || frames[0] || '';
-  }
-
   function renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, boxH = 446, beatXray = null, beatPins = []) {
     const cutSrc = assets[`cutout:${idx}`];
-    const vidSrc = _resolveArtVideoFrame(idx, lt, assets);
-    const artSrc = vidSrc || assets[`art:${idx}`];
+    const artSrc = assets[`art:${idx}`];
     const xrSrc = assets[`xray:${idx}`];
     if (!cutSrc && !artSrc) return '';
 
@@ -495,7 +479,7 @@
       if (lt >= Number(bp.at_s || 0)) allPins.push({ pin: bp, startAt: Number(bp.at_s || 0) });
     });
 
-    if (cutSrc && !vidSrc) {
+    if (cutSrc) {
       const scGrow = 0.96 + 0.062 * smoothstep(lt / Math.max(meta.dur, 0.1));
       const xrClip = `inset(0 ${(100 - xrayP * 100).toFixed(2)}% 0 0)`;
       return `
@@ -545,7 +529,8 @@
       return;
     }
     const ch = chunks[chIdx];
-    const style = String(STATE.plan.caption_style || 'newsreader_box').toLowerCase();
+    const rawStyle = String(STATE.plan.caption_style || 'newsreader_box').toLowerCase();
+    const style = rawStyle === 'clean_editorial' ? 'clean_editorial' : 'newsreader_box';
     const ws = ch.words || [];
     const actI = ws.findIndex(w => t >= w.start - 0.01 && t <= w.end + 0.025);
     const spokenCnt = ws.reduce((acc, w) => acc + (t > Number(w.end || 0) ? 1 : 0), 0);
@@ -1914,7 +1899,6 @@
     buildRichHeadlineHTML, buildTrackMatteLinesHTML, sceneExitFactor,
     renderRoughHighlightSVG, renderCurvedArrowSVG, renderHangingTagHTML,
     renderKickerHTML, renderCalloutPinSVG, renderStampHTML, renderInkAnnotationsHTML, renderArtStageHTML,
-    _resolveArtVideoFrame,
     buildSceneHTML: () => '',
   };
 })();

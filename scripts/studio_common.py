@@ -2,7 +2,7 @@
 """Shared constants, security guards, and I/O primitives for Exhibit B Apex Studio v15.0.
 
 Single source of truth across make_video.py, web_renderer.py, audio_engine.py,
-qa_engine.py, gauntlet_critic.py, capture_proof.py, editorial_art_synth.py, and growth_ops.py.
+qa_engine.py, gauntlet_critic.py, capture_proof.py, and growth_ops.py.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ REQUIRED_FONTS_9: tuple[str, ...] = (
     "Newsreader-Italic-Variable.ttf",
 )
 
-# Canonical 18 scene archetypes (aliases map into these in web_stage/stage_scenes.js)
+# Canonical 12 highest-lift broadcast archetypes (legacy aliases map into these in web_stage/stage_scenes.js)
 CANONICAL_ARCHETYPES: tuple[str, ...] = (
     "title",
     "stat",
@@ -44,15 +44,9 @@ CANONICAL_ARCHETYPES: tuple[str, ...] = (
     "waterfall",
     "document_zoom",
     "match_cut",
-    "statement_shock",
-    "chat_thread",
-    "search_bar",
-    "kinetic_type",
-    "spatial_board",
     "map_3d",
     "receipt_tear",
     "xray_reveal",
-    "steps",
 )
 
 # Unified 3-platform safe-zone geometry on 1080x1920 stage (Single Source of Truth)
