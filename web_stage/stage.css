@@ -219,8 +219,7 @@ html, body {
   background: radial-gradient(ellipse 118% 72% at 42% 28%, #FFFDF8 0%, var(--bg) 78%);
 }
 
-#root.theme-noir #bgLayer,
-#root.theme-blueprint #bgLayer {
+#root.theme-noir #bgLayer {
   background: var(--bg);
 }
 
@@ -235,8 +234,7 @@ html, body {
   will-change: transform;
 }
 
-#root.theme-noir #bgGrid,
-#root.theme-blueprint #bgGrid {
+#root.theme-noir #bgGrid {
   background-size: 64px 64px;
 }
 
@@ -254,8 +252,7 @@ html, body {
   will-change: transform;
 }
 
-#root.theme-noir #bgSunShaft,
-#root.theme-blueprint #bgSunShaft {
+#root.theme-noir #bgSunShaft {
   display: none;
 }
 
@@ -290,8 +287,7 @@ html, body {
   background: radial-gradient(ellipse 68% 48% at 32% 24%, rgba(255, 253, 246, 0.32), transparent 72%);
 }
 
-#root.theme-noir #bgKeylight,
-#root.theme-blueprint #bgKeylight {
+#root.theme-noir #bgKeylight {
   /* Sapphire-slate studio keylight — zero olive smudge */
   background: radial-gradient(ellipse 72% 46% at 44% 41%, rgba(45, 68, 108, 0.64) 0%, rgba(26, 40, 66, 0.34) 48%, rgba(12, 19, 32, 0.84) 100%);
 }
@@ -303,8 +299,7 @@ html, body {
   background: radial-gradient(ellipse 80% 78% at 50% 48%, transparent 52%, rgba(22, 31, 48, 0.12) 100%);
 }
 
-#root.theme-noir #bgVignette,
-#root.theme-blueprint #bgVignette {
+#root.theme-noir #bgVignette {
   background: radial-gradient(ellipse 80% 78% at 50% 48%, transparent 45%, rgba(4, 8, 16, 0.36) 100%);
 }
 
@@ -1039,8 +1034,7 @@ html, body {
   );
   pointer-events: none;
 }
-#root.theme-noir #bgFloor,
-#root.theme-blueprint #bgFloor {
+#root.theme-noir #bgFloor {
   border-top-color: rgba(242, 197, 107, 0.14);
   background: linear-gradient(
     to bottom,

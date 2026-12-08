@@ -15,16 +15,13 @@ import base64
 import concurrent.futures
 import importlib.util
 import io
-import json
 import math
 import multiprocessing
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -40,18 +37,13 @@ WEB_STAGE_HTML = Path(__file__).resolve().parent.parent / "web_stage" / "stage.h
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _find_chromium_executable(playwright_obj=None) -> str | None:
-    """Resolve Chrome/Chromium binary via shared studio_common SSOT."""
-    return find_chromium_executable(playwright_obj)
-
-
 def is_web_renderer_available() -> tuple[bool, str]:
     """Check whether Playwright + headless Chrome/Chromium are ready on this machine."""
     if importlib.util.find_spec("playwright") is None:
         return False, "playwright package not installed"
     if not WEB_STAGE_HTML.exists():
         return False, f"missing {WEB_STAGE_HTML}"
-    exe = _find_chromium_executable(None)
+    exe = find_chromium_executable(None)
     if exe:
         return True, exe
     return False, "chromium/chrome executable missing"
@@ -133,22 +125,6 @@ def _prepare_web_assets(plan: dict, tmp_dir: Path, plan_dir: Path | None = None)
             if kp is not None:
                 im = load_cover_plate(kp, 804, 540, gradient_scrim=False)
                 uri_map[f"{key.split('_')[0]}:{i}"] = save_uri(im, f"{key}_{i}.png")
-
-        for side_key, out_k in (("left_image", "left_cut"), ("right_image", "right_cut")):
-            sp = _resolve_asset_path(sc.get(side_key), plan_dir)
-            if sp is not None:
-                cut_im, _ = load_cutout_plate(sp, 320, 220, make_shadow=False)
-                uri_map[f"{out_k}:{i}"] = save_uri(cut_im, f"{out_k}_{i}.png")
-
-        for di, item in enumerate((sc.get("polaroids") or sc.get("items") or sc.get("nodes") or [])[:4]):
-            if isinstance(item, dict):
-                ip = _resolve_asset_path(item.get("image"), plan_dir)
-                if ip is not None:
-                    if item.get("cutout"):
-                        im, _ = load_cutout_plate(ip, 440, 340, make_shadow=False)
-                    else:
-                        im = load_cover_plate(ip, 480, 400, gradient_scrim=False)
-                    uri_map[f"desk:{i}:{di}"] = save_uri(im, f"desk_{i}_{di}.png")
 
         for si, stop in enumerate((sc.get("stops") or sc.get("pins") or [])[:4]):
             if isinstance(stop, dict):
@@ -295,7 +271,7 @@ class WebStageSession:
                     "--force-color-profile=srgb",
                 ],
             }
-            exe = _find_chromium_executable(self._pw)
+            exe = find_chromium_executable(self._pw)
             if exe and exe != self._pw.chromium.executable_path:
                 launch_kw["executable_path"] = exe
             self._browser = self._pw.chromium.launch(**launch_kw)
@@ -683,62 +659,55 @@ def render_web_episode(
         tp = Path(td)
         assets = _prepare_web_assets(plan, tp, plan_dir=plan_dir)
 
-        def _encode_video_pass(target_mp4: Path, hide_caps: bool, collect_qa: bool, save_body: Path | None = None) -> dict:
-            ranges = _chunk_ranges(total_frames, n_workers, metas, force_split_frame=body_split_frame if save_body else None)
-            jobs = [
-                (
-                    wi, f0, f1, tp / f"chunk_{'c' if hide_caps else 'm'}_{wi}.mp4",
-                    plan, slim_audio, assets, hide_caps, sample_indices, cut_check_frames,
-                    trans_strip_frames if collect_qa else {}, dom_audit_frames if collect_qa else set(),
-                    lut_path_str, collect_qa, safe_zone,
-                )
-                for wi, (f0, f1) in enumerate(ranges)
-            ]
-            if len(jobs) == 1:
-                results = [_render_chunk_worker(jobs[0])]
-            else:
-                ctx = multiprocessing.get_context("spawn")
-                with concurrent.futures.ProcessPoolExecutor(max_workers=len(jobs), mp_context=ctx) as ex:
-                    results = list(ex.map(_render_chunk_worker, jobs))
-            results.sort(key=lambda r: r["chunk_idx"])
+        ranges = _chunk_ranges(total_frames, n_workers, metas, force_split_frame=body_split_frame if body_out_mp4 else None)
+        jobs = [
+            (
+                wi, f0, f1, tp / f"chunk_m_{wi}.mp4",
+                plan, slim_audio, assets, False, sample_indices, cut_check_frames,
+                trans_strip_frames, dom_audit_frames, lut_path_str, True, safe_zone,
+            )
+            for wi, (f0, f1) in enumerate(ranges)
+        ]
+        if len(jobs) == 1:
+            results = [_render_chunk_worker(jobs[0])]
+        else:
+            ctx = multiprocessing.get_context("spawn")
+            with concurrent.futures.ProcessPoolExecutor(max_workers=len(jobs), mp_context=ctx) as ex:
+                results = list(ex.map(_render_chunk_worker, jobs))
+        results.sort(key=lambda r: r["chunk_idx"])
 
-            _concat_chunks_ffmpeg([r["chunk_mp4"] for r in results], target_mp4, Path(audio["master"]), tp, "c" if hide_caps else "m")
-            if save_body is not None and body_split_frame is not None and len(results) >= 2:
-                body_chunks = [r["chunk_mp4"] for r, (f0, _) in zip(results, ranges) if f0 >= body_split_frame]
-                if body_chunks:
-                    _concat_chunks_ffmpeg(body_chunks, save_body, None, tp, "body")
+        _concat_chunks_ffmpeg([r["chunk_mp4"] for r in results], out_mp4, Path(audio["master"]), tp, "m")
+        if body_out_mp4 is not None and body_split_frame is not None and len(results) >= 2:
+            body_chunks = [r["chunk_mp4"] for r, (f0, _) in zip(results, ranges) if f0 >= body_split_frame]
+            if body_chunks:
+                _concat_chunks_ffmpeg(body_chunks, body_out_mp4, None, tp, "body")
 
-            agg_thumbs: list[tuple[float, Image.Image]] = []
-            agg_trans: list[tuple[str, Image.Image]] = []
-            for r in results:
-                for ts, b in r["qa_thumbs_bytes"]:
-                    agg_thumbs.append((ts, Image.open(io.BytesIO(b)).convert("RGB")))
-                for lbl, b in r["trans_thumbs_bytes"]:
-                    agg_trans.append((lbl, Image.open(io.BytesIO(b)).convert("RGB")))
-            agg_thumbs.sort(key=lambda x: x[0])
-            return {
-                "fonts_ok": all(r["fonts_ok"] for r in results),
-                "qa_thumbs": agg_thumbs,
-                "trans_thumbs": agg_trans,
-                "qa_stds": [v for r in results for v in r["qa_stds"]],
-                "cut_stds": [v for r in results for v in r["cut_stds"]],
-                "right_stds": [v for r in results for v in r["right_stds"]],
-                "bottom_stds": [v for r in results for v in r["bottom_stds"]],
-                "frame0_edge": next((r["frame0_edge"] for r in results if r["frame0_edge"] > 0), 0.0),
-                "frame0_contrast": next((r["frame0_contrast"] for r in results if r["chunk_idx"] == 0), 10.0),
-                "min_scene_contrast": min((r["min_scene_contrast"] for r in results), default=10.0),
-                "min_stage_fill": min((r["min_stage_fill"] for r in results), default=0.65),
-                "min_hero_height_px": min((int(r.get("min_hero_height_px", 320)) for r in results), default=320),
-                "max_hud_spill": max((r["max_hud_spill"] for r in results), default=0),
-                "max_stage_overflow": max((r["max_stage_overflow"] for r in results), default=0),
-                "max_text_collisions": max((r["max_text_collisions"] for r in results), default=0),
-                "max_broken_images": max((int(r.get("max_broken_images", 0)) for r in results), default=0),
-                "missing_beat_stamps": sum(int(r["missing_beat_stamps"]) for r in results),
-                "tiktok_rail_spill": max((int(r.get("tiktok_rail_spill", 0)) for r in results), default=0),
-                "dom_violations": sorted({v for r in results for v in r["dom_violations"]})[:12],
-            }
-
-        main_res = _encode_video_pass(out_mp4, hide_caps=False, collect_qa=True, save_body=body_out_mp4)
+        agg_thumbs = sorted(
+            [(ts, Image.open(io.BytesIO(b)).convert("RGB")) for r in results for ts, b in r["qa_thumbs_bytes"]],
+            key=lambda x: x[0],
+        )
+        agg_trans = [(lbl, Image.open(io.BytesIO(b)).convert("RGB")) for r in results for lbl, b in r["trans_thumbs_bytes"]]
+        main_res = {
+            "fonts_ok": all(r["fonts_ok"] for r in results),
+            "qa_thumbs": agg_thumbs,
+            "trans_thumbs": agg_trans,
+            "qa_stds": [v for r in results for v in r["qa_stds"]],
+            "cut_stds": [v for r in results for v in r["cut_stds"]],
+            "right_stds": [v for r in results for v in r["right_stds"]],
+            "bottom_stds": [v for r in results for v in r["bottom_stds"]],
+            "frame0_edge": next((r["frame0_edge"] for r in results if r["frame0_edge"] > 0), 0.0),
+            "frame0_contrast": next((r["frame0_contrast"] for r in results if r["chunk_idx"] == 0), 10.0),
+            "min_scene_contrast": min((r["min_scene_contrast"] for r in results), default=10.0),
+            "min_stage_fill": min((r["min_stage_fill"] for r in results), default=0.65),
+            "min_hero_height_px": min((int(r.get("min_hero_height_px", 320)) for r in results), default=320),
+            "max_hud_spill": max((r["max_hud_spill"] for r in results), default=0),
+            "max_stage_overflow": max((r["max_stage_overflow"] for r in results), default=0),
+            "max_text_collisions": max((r["max_text_collisions"] for r in results), default=0),
+            "max_broken_images": max((int(r.get("max_broken_images", 0)) for r in results), default=0),
+            "missing_beat_stamps": sum(int(r["missing_beat_stamps"]) for r in results),
+            "tiktok_rail_spill": max((int(r.get("tiktok_rail_spill", 0)) for r in results), default=0),
+            "dom_violations": sorted({v for r in results for v in r["dom_violations"]})[:12],
+        }
 
         def _record_pkg_audit(tag: str, sess: WebStageSession) -> None:
             pa = sess.audit_safe_zone()

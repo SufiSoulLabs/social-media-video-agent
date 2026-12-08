@@ -29,6 +29,15 @@ import qa_engine as qa
 import visual_primitives as vp
 import web_renderer as wr
 
+try:
+    import pytest as _pytest
+
+    @_pytest.fixture(autouse=True)
+    def _isolate_render_history(tmp_path, monkeypatch):
+        monkeypatch.setenv("EXHIBITB_HISTORY_PATH", str(tmp_path / "test-history.jsonl"))
+except ImportError:
+    pass
+
 
 def test_bundled_fonts_real_truetype() -> None:
     for fname in (
@@ -468,6 +477,8 @@ def test_full_mp4_25_gate_qa_web() -> None:
         assert (out_dir / "carousel" / "slide_01.png").exists() and (out_dir / "post_pack.md").exists()
         assert (out_dir / "carousel" / "slide_02.png").exists() and (out_dir / "carousel" / "slide_04.png").exists()
         assert mv.run_only_audio_remux(plan, out_dir, voice_wav=vo_p, music_wav=mus_p, backtime_music=True) == 0
+        remux_qr = json.loads((out_dir / "qa_report.json").read_text(encoding="utf-8"))
+        assert len(remux_qr["gates"]) == 25 and remux_qr["gates"]["loudness_target_14lufs"] is True, f"Remux corrupted gates: {list(remux_qr['gates'].keys())}"
         pp_txt = (out_dir / "post_pack.md").read_text(encoding="utf-8")
         assert "## 1. Instagram Reels" in pp_txt and "## 2. YouTube Shorts" in pp_txt and "## 3. TikTok" in pp_txt
         assert "## 4. Comment-to-DM Automation Funnel (`RECEIPT`)" in pp_txt
@@ -494,12 +505,29 @@ def test_v13_lut_c1_art_synth_16_props_and_capture_proof() -> None:
         out_png = tp / "proof.png"
         cp.capture_proof(out_png, html_file=html_p, highlight_selector=".clause", archival_grade=True)
         assert out_png.exists() and out_png.stat().st_size > 10_000
-        # SSRF guard: file:// or http:// must be rejected
+        # SSRF guard: http:// URLs AND local-HTML loopback sub-requests must be blocked
         try:
             cp.capture_proof(tp / "bad.png", url="http://169.254.169.254/latest/meta-data/")
             raise AssertionError("capture_proof failed to reject http:// URL")
         except ValueError:
             pass
+        import http.server, threading
+        hits: list[str] = []
+        class _Probe(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(200); self.end_headers()
+            def log_message(self, *a): pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _Probe)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            ssrf_html = tp / "ssrf_sub.html"
+            ssrf_html.write_text(f"<html><body><img src='http://127.0.0.1:{srv.server_port}/leak'></body></html>", encoding="utf-8")
+            cp.capture_proof(tp / "ssrf_out.png", html_file=ssrf_html, archival_grade=False)
+            assert hits == [], f"Local HTML sub-request bypassed SSRF guard: {hits}"
+        finally:
+            srv.shutdown(); srv.server_close()
 
 
 def test_v13_audio_normalization_pan_and_token_span() -> None:
@@ -874,9 +902,9 @@ def main() -> int:
         test_v15_fail_closed_qa_anti_repetition_and_gauntlet,
         test_v15_growth_os_7_commands_and_trial_isolation,
     ]
-    prev_hist = os.environ.get("VIDEO_AGENT_HISTORY_FILE")
+    prev_hist = os.environ.get("EXHIBITB_HISTORY_PATH")
     with tempfile.TemporaryDirectory() as td:
-        os.environ["VIDEO_AGENT_HISTORY_FILE"] = str(Path(td) / "test-history.jsonl")
+        os.environ["EXHIBITB_HISTORY_PATH"] = str(Path(td) / "test-history.jsonl")
         try:
             for fn in tests:
                 fn()
@@ -885,9 +913,9 @@ def main() -> int:
             go.self_test()
         finally:
             if prev_hist is None:
-                os.environ.pop("VIDEO_AGENT_HISTORY_FILE", None)
+                os.environ.pop("EXHIBITB_HISTORY_PATH", None)
             else:
-                os.environ["VIDEO_AGENT_HISTORY_FILE"] = prev_hist
+                os.environ["EXHIBITB_HISTORY_PATH"] = prev_hist
     print(f"\n[ALL {len(tests) + 2} TEST SUITES PASSED — 100% GREEN (v15.0)]")
     return 0
 

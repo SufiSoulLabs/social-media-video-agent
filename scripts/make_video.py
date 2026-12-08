@@ -34,6 +34,7 @@ from studio_common import (
     PRESET_CHOICES as _PRESET_CHOICES_TUPLE,
     REQUIRED_FONTS_9 as REQUIRED_FONTS,
     STUDIO_VERSION,
+    atomic_write_text,
     default_history_path,
     find_chromium_executable,
     locked_append_jsonl,
@@ -131,8 +132,7 @@ def run_doctor() -> int:
 if __name__ == "__main__" and "--doctor" in sys.argv:
     raise SystemExit(run_doctor())
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from audio_engine import (
     SR,
@@ -141,7 +141,6 @@ from audio_engine import (
     estimate_word_timings,
     fmt_srt,
     map_whisper_to_script,
-    normalize_for_tts,
     resolve_voice,
     split_sentences,
     split_sentences_with_pauses,
@@ -154,7 +153,7 @@ from qa_engine import (
     verify_hook_variant_distinctness,
     verify_render,
 )
-from visual_primitives import FPS, H, W, load_cutout_plate
+from visual_primitives import load_cutout_plate
 from web_renderer import is_web_renderer_available, render_hook_variant_web, render_stills_preflight, render_web_episode
 
 
@@ -550,17 +549,16 @@ def run_only_audio_remux(
                     "loudness_source": loud_source,
                 })
                 gates = qr.setdefault("gates", {})
-                gates["loudness_lufs_and_tp"] = lufs_ok
-                gates["audio_loop_seam_clean"] = loop_ok
-                gates["twist_pre_silence_clean"] = twist_ok
-                gates["voice_consistent_no_fallback"] = voice_ok
+                gates["loudness_target_14lufs"] = lufs_ok
+                gates["audio_loop_and_twist_silence"] = loop_ok and twist_ok
+                gates["consistent_neural_voice"] = voice_ok
                 if gates:
                     qr["passed"] = all(bool(v) for v in gates.values())
                     qr["studio_score"] = round(100 * sum(1 for v in gates.values() if v) / len(gates))
                     qr["errors"] = [k for k, v in gates.items() if not v]
-                qa_p.write_text(json.dumps(qr, indent=2), encoding="utf-8")
-            except Exception:
-                pass
+                atomic_write_text(qa_p, json.dumps(qr, indent=2))
+            except Exception as exc:
+                print(f"[WARN] Could not refresh qa_report.json after remux: {exc}")
     shutil.rmtree(out_dir / "_tmp", ignore_errors=True)
     summary = {
         "mode": "only_audio_remux",

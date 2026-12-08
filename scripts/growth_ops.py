@@ -27,14 +27,12 @@ import datetime as dt
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
-import uuid
 from collections import defaultdict
 from pathlib import Path
 
@@ -43,7 +41,6 @@ from studio_common import (
     PRESET_CHOICES,
     STUDIO_VERSION,
     atomic_write_text as _atomic_write_text,
-    default_history_path,
     locked_append_jsonl as _append_jsonl,
     md_cell as _md_cell,
 )
@@ -1593,61 +1590,12 @@ def _load_logged_metrics_for_remix(workspace: Path) -> list[dict]:
 
 
 def _load_tested_ab_families(workspace: Path) -> dict[str, set[str]]:
-    """Return mapping episode_id -> set of lowercase hook family names already tested.
-
-    Reads hook_type / tested_families directly from performance_log.jsonl and tolerates
-    optional legacy ab_tests.jsonl / ab_results.jsonl / ab_tests.json files if present.
-    """
-    records: list[dict] = list(_read_jsonl(workspace / "performance_log.jsonl"))
-    for legacy_jsonl in ("ab_tests.jsonl", "ab_results.jsonl"):
-        p = workspace / legacy_jsonl
-        if p.exists():
-            records.extend(_read_jsonl(p))
-    ab_json_p = workspace / "ab_tests.json"
-    if ab_json_p.exists():
-        try:
-            raw = json.loads(ab_json_p.read_text(encoding="utf-8"))
-            if isinstance(raw, list):
-                records.extend(x for x in raw if isinstance(x, dict))
-            elif isinstance(raw, dict):
-                matched_list = None
-                for k in ("tests", "ab_tests", "results", "entries"):
-                    if isinstance(raw.get(k), list):
-                        matched_list = [x for x in raw[k] if isinstance(x, dict)]
-                        break
-                if matched_list is not None:
-                    records.extend(matched_list)
-                else:
-                    for ep_k, ep_v in raw.items():
-                        if isinstance(ep_v, list):
-                            for elem in ep_v:
-                                if isinstance(elem, dict):
-                                    rec = dict(elem)
-                                    rec.setdefault("episode", ep_k)
-                                    records.append(rec)
-                                elif isinstance(elem, str):
-                                    records.append({"episode": ep_k, "tested_families": [elem]})
-                        elif isinstance(ep_v, dict):
-                            rec = dict(ep_v)
-                            rec.setdefault("episode", ep_k)
-                            records.append(rec)
-        except Exception:
-            pass
-
+    """Return mapping episode_id -> set of lowercase hook family names already logged."""
     tested: dict[str, set[str]] = defaultdict(set)
-    for rec in records:
+    for rec in _read_jsonl(workspace / "performance_log.jsonl"):
         ep = str(rec.get("episode") or rec.get("episode_id") or "").strip()
         if not ep:
             continue
-        for v in (rec.get("variants") or []):
-            if isinstance(v, dict):
-                fam = _infer_hook_family(str(v.get("label") or ""), str(v.get("family") or ""))
-                if fam and fam.lower() != "control":
-                    tested[ep].add(fam.lower())
-            elif isinstance(v, str) and v.strip():
-                fam = _infer_hook_family(v)
-                if fam and fam.lower() != "control":
-                    tested[ep].add(fam.lower())
         for fk in ("hook_type", "winner_family", "hook_family", "family"):
             fv = str(rec.get(fk) or "").strip()
             if fv and fv.lower() != "control":

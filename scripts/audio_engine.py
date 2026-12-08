@@ -30,7 +30,6 @@ Cinema-grade narration & sound design pipeline:
 from __future__ import annotations
 
 import asyncio
-import base64
 import difflib
 import hashlib
 import json
@@ -41,8 +40,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.parse
-import urllib.request
 import wave
 from pathlib import Path
 
@@ -1142,23 +1139,6 @@ def _fx_riser_or_scan(bed: np.ndarray, start_s: float, dur_s: float, f0: float, 
     bed[i0 : i0 + n, 1] += (air_ch[1] + sub) * gain
 
 
-def _fx_notification_ping(bed: np.ndarray, start_s: float, gain: float = 0.15, pan: float = 0.08) -> None:
-    """Warm editorial glass chime for chat_thread & notification_shock."""
-    i0 = int(start_s * SR)
-    n = min(int(0.19 * SR), len(bed) - i0)
-    if i0 < 0 or n < 32:
-        return
-    t = np.arange(n, dtype=np.float32) / SR
-    atk = 1.0 - np.exp(-t / 0.0035)
-    sig = (
-        np.sin(2 * np.pi * 1046.5 * t) * 0.65 * np.exp(-t / 0.048)
-        + np.sin(2 * np.pi * 1568.0 * t) * 0.30 * np.exp(-t / 0.068)
-    ) * atk * gain
-    gl, gr = _pan_gains(pan)
-    bed[i0 : i0 + n, 0] += sig * gl
-    bed[i0 : i0 + n, 1] += sig * gr
-
-
 def build_music_and_foley_stems(
     total: float, scenes: list[dict], scenes_meta: list[dict],
     events: list[dict], mood: str, loop_mode: bool = True,
@@ -1445,25 +1425,14 @@ def build_music_and_foley_stems(
         if sc.get("xray"):
             _fx_riser_or_scan(foley, t0 + ev["xray_at"], 0.62, 320.0, 1280.0, gain=0.10)
 
-        # Archetype-specific tactile recorded Foley choreography (all 18 canonical + aliases)
-        if st == "match_cut":
-            n_cuts = max(2, min(6, len(sc.get("frames") or sc.get("cards") or ["1", "2", "3", "4"])))
+        # Archetype-specific tactile recorded Foley choreography (12 core archetypes + legacy aliases)
+        if st in ("match_cut", "kinetic_type", "type_slam"):
+            n_cuts = max(2, min(6, len(sc.get("frames") or sc.get("cards") or sc.get("lines") or ["1", "2", "3"])))
             step_s = meta["dur"] / n_cuts
             for ci in range(n_cuts):
                 add_foley_take("mechanical_click" if ci % 2 == 0 else "detent_click",
                                t0 + ci * step_s, gain=0.24, pan=-0.22 if ci % 2 else 0.22)
-        elif st == "desk_collage":
-            n_items = max(2, min(4, len(sc.get("items") or sc.get("polaroids") or [1, 2, 3])))
-            for ci in range(n_items):
-                add_foley_take("cardboard_tap" if ci % 2 == 0 else "paper_tick",
-                               t0 + 0.14 + ci * 0.36, gain=0.20, pan=-0.2 + ci * 0.2)
-        elif st in ("spatial_board", "canvas_tour"):
-            n_nodes = max(2, min(4, len(sc.get("nodes") or sc.get("items") or [1, 2, 3])))
-            step_b = (meta["dur"] * 0.78) / n_nodes
-            for ni in range(n_nodes):
-                add_foley_take("cardboard_tap" if ni % 2 == 0 else "detent_click",
-                               t0 + 0.08 + ni * step_b, gain=0.21, pan=-0.22 + ni * 0.15)
-        elif st in ("statement_shock", "document_zoom", "evidence"):
+        elif st in ("document_zoom", "evidence", "chat_thread", "search_bar"):
             for ti in range(3):
                 add_foley_take("paper_tick" if ti % 2 == 0 else "detent_click",
                                t0 + 0.12 + ti * 0.12, gain=0.17, pan=-0.15 + ti * 0.15)
@@ -1474,7 +1443,7 @@ def build_music_and_foley_stems(
                 hit_t = t0 + 0.08 + ti * (span_w / n_st)
                 add_foley_take("detent_click" if ti < n_st - 1 else "box_thud",
                                hit_t, gain=0.17 if ti < n_st - 1 else 0.22, pan=-0.2 + ti * 0.1)
-        elif st in ("race_counter", "stat", "big_stat", "ticker_tape"):
+        elif st in ("stat", "big_stat", "race_counter", "ticker_tape"):
             t_start_tick = t0 + (ev["reveal_at"] if st in ("stat", "big_stat") else 0.16)
             for ti in range(5):
                 add_foley_take("detent_click" if ti % 2 == 0 else "paper_tick",
@@ -1485,52 +1454,12 @@ def build_music_and_foley_stems(
             for ci in range(1, n_clips):
                 add_foley_take("paper_flip_crisp", t0 + ci * clip_step, gain=0.24, pan=-0.2 + ci * 0.2)
             add_foley_take("highlighter_swipe", t0 + max(0.4, (n_clips - 1) * clip_step + 0.35), gain=0.18, pan=0.05)
-        elif st in ("scale", "balance"):
-            add_foley_take("box_thud" if "box_thud" in foley_cache else "heavy_ink_stamp",
-                           t0 + 0.46, gain=0.28, pan=0.15)
-        elif st in ("unit_grid", "waffle"):
-            for ti in range(4):
-                cue = "pencil_notch" if (ti % 2 == 0 and "pencil_notch" in foley_cache) else "paper_tick"
-                add_foley_take(cue, t0 + 0.14 + ti * 0.12, gain=0.16, pan=-0.22 + ti * 0.14)
-        elif st in ("chat_thread", "notification_shock"):
-            n_msgs = min(5, max(1, len(sc.get("messages") or sc.get("items") or [1, 2, 3])))
-            step_m = min(0.62, max(0.28, (meta["dur"] * 0.68) / n_msgs))
-            for mi in range(n_msgs):
-                _fx_notification_ping(foley, t0 + mi * step_m + 0.04, gain=0.15, pan=-0.18 if mi % 2 == 0 else 0.18)
-        elif st in ("search_bar", "browser_receipt"):
-            for ki in range(5):
-                add_foley_take("mechanical_click" if ki % 2 == 0 else "detent_click",
-                               t0 + 0.06 + ki * 0.075, gain=0.15, pan=-0.15 + ki * 0.07, visual_sync=False)
-            add_foley_take("highlighter_swipe", t0 + max(ev["hi_delay"], 0.95), gain=0.17, pan=0.08)
-        elif st in ("timeline_scrubber", "scrubber"):
-            n_st = min(6, max(2, len(sc.get("stops") or sc.get("milestones") or sc.get("steps") or [1, 2, 3])))
-            for si_t in range(n_st):
-                cue = "pencil_notch" if "pencil_notch" in foley_cache else "detent_click"
-                add_foley_take(cue, t0 + 0.12 + si_t * (meta["dur"] * 0.72 / n_st), gain=0.18, pan=-0.2 + si_t * 0.08)
-        elif st in ("exploded_view", "layered_anatomy", "split_evidence"):
-            for pi in range(min(4, len(sc.get("pins") or sc.get("callouts") or sc.get("items") or [1, 2]))):
-                add_foley_take("cardboard_tap" if pi % 2 == 0 else "detent_click",
-                               t0 + 0.18 + pi * 0.42, gain=0.18, pan=-0.2 + pi * 0.14)
-        elif st in ("kinetic_type", "type_slam", "word_act_out"):
-            n_ln = min(4, max(1, len(sc.get("lines") or [1, 2, 3])))
-            for li in range(n_ln):
-                add_foley_take("box_thud" if li == n_ln - 1 else "ink_stamp_soft",
-                               t0 + li * (meta["dur"] * 0.65 / n_ln), gain=0.22, pan=-0.14 if li % 2 else 0.14)
-        elif st in ("ranking_ladder", "pyramid", "leaderboard"):
-            for ti in range(min(5, max(2, len(sc.get("tiers") or sc.get("items") or [1, 2, 3])))):
-                cue = "pencil_notch" if (ti % 2 == 0 and "pencil_notch" in foley_cache) else "paper_tick"
-                add_foley_take(cue, t0 + 0.12 + ti * 0.14, gain=0.17, pan=-0.2 + ti * 0.1)
-        elif st == "redacted_memo":
-            n_ln = min(5, max(2, len(sc.get("lines") or [1, 2, 3])))
-            for li in range(n_ln):
-                add_foley_take("receipt_feed_zip" if li % 2 == 0 else "paper_flip_soft",
-                               t0 + 0.18 + li * (meta["dur"] * 0.62 / n_ln), gain=0.19, pan=-0.12 + li * 0.08)
-        elif st in ("map_3d", "atlas_orbit"):
+        elif st in ("map_3d", "atlas_orbit", "map_route", "geo_card"):
             n_pins = max(2, min(4, len(sc.get("stops") or sc.get("pins") or [1, 2])))
             for pi in range(n_pins):
                 add_foley_take("detent_click" if pi == 0 else "mechanical_click",
                                t0 + 0.18 + pi * 0.34, gain=0.20, pan=-0.22 + pi * 0.22)
-        elif st in ("receipt_tear", "thermal_print"):
+        elif st in ("receipt_tear", "thermal_print", "statement_shock", "dossier", "receipt"):
             n_rows = max(2, min(6, len(sc.get("items") or sc.get("rows") or [1, 2, 3])))
             for ri in range(n_rows):
                 add_foley_take("receipt_feed_zip" if "receipt_feed_zip" in foley_cache else "paper_tick",
@@ -1538,7 +1467,7 @@ def build_music_and_foley_stems(
             tot_t = t0 + 0.14 + n_rows * 0.24 + 0.12
             add_foley_take("heavy_ink_stamp", tot_t, gain=0.30, pan=0.14)
             add_phone_body_thump(tot_t + 0.033, gain=0.09)
-        elif st in ("xray_reveal", "anatomy_split"):
+        elif st in ("xray_reveal", "anatomy_split", "exploded_view", "split_reveal"):
             _fx_riser_or_scan(foley, t0 + 0.18, min(1.1, max(0.55, meta["dur"] * 0.50)), 280.0, 1180.0, gain=0.10)
             add_foley_take("detent_click", t0 + 0.16, gain=0.20, pan=-0.12)
             add_foley_take("mechanical_click", t0 + min(meta["dur"] - 0.25, max(0.6, meta["dur"] * 0.62)), gain=0.19, pan=0.14)

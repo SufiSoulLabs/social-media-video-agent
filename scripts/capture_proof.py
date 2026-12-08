@@ -90,20 +90,19 @@ def capture_proof(
                 ctx = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2)
                 page = ctx.new_page()
 
-                if is_remote:
-                    def _guard_route(route):
-                        req_url = route.request.url
-                        parsed = urlparse(req_url)
-                        if parsed.scheme in ("data", "blob"):
-                            route.continue_()
-                            return
-                        try:
-                            validate_public_https_url(req_url)
-                            route.continue_()
-                        except ValueError:
-                            route.abort("blockedbyclient")
+                def _guard_route(route):
+                    req_url = route.request.url
+                    parsed = urlparse(req_url)
+                    if parsed.scheme in ("data", "blob") or (not is_remote and parsed.scheme == "file"):
+                        route.continue_()
+                        return
+                    try:
+                        validate_public_https_url(req_url)
+                        route.continue_()
+                    except ValueError:
+                        route.abort("blockedbyclient")
 
-                    page.route("**/*", _guard_route)
+                page.route("**/*", _guard_route)
 
                 if html_text is not None:
                     page.set_content(html_text, wait_until="load")
