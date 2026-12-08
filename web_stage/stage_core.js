@@ -1081,7 +1081,7 @@
         td[i + 3] = Math.floor((0.34 - h) * 84);
       }
       tx.putImageData(timg, 0, 0);
-      // Soft mid-scale cotton-rag mottle clouds (survives 3.2 Mbps H.264 compression like ep002!)
+      // Soft mid-scale cotton-rag mottle clouds (survives 3.2 Mbps H.264 compression)
       for (let m = 0; m < 44; m++) {
         const mx = hashT(m * 31.3 + 7) * S;
         const my = hashT(m * 17.9 + 19) * S;

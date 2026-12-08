@@ -2,7 +2,7 @@
 """The Gauntlet Independent Critic Harness (Builder != Judge) for Exhibit B Apex Cinema v15.0.
 
 Assembles a clean, builder-rationale-free critic evidence bundle (qa_sheet.png,
-transition_sheet.png, 6-panel champion_parity.png, cover_4x5.png, story_card.png,
+transition_sheet.png, 4-panel visual_audit_sheet.png, cover_4x5.png, story_card.png,
 carousel/slide_01..0N.png, energy_profile.json, qa_report.json),
 runs independent objective pixel/font/squint-hierarchy/right-rail/audio pre-checks,
 logs round-by-round progress into gauntlet_ledger.md, and emits the critic packet.
@@ -76,13 +76,10 @@ def _check_frame_pixel_integrity(img_p: Path) -> dict:
         return {"full_std": 0.0, "right_rail_std": 0.0, "squint_contrast_spread": 0.0}
 
 
-def build_champion_parity_sheet(out_dir: Path, qa: dict) -> tuple[Path | None, dict]:
-    """Build 6-panel (3x2) champion_parity.png comparing ep002 Champion beside Frame 0, Twist, Cover 4:5 & Slide-2 Resurface."""
+def build_visual_audit_sheet(out_dir: Path, qa: dict) -> tuple[Path | None, dict]:
+    """Build 4-panel (2x2) visual_audit_sheet.png of Frame 0, Twist/Climax, 4:5 Profile Cover & Slide-2 Resurface."""
     video_p = out_dir / "final_video.mp4"
-    champ_dir = Path(__file__).resolve().parent.parent / "references" / "champion_ep002"
-    ref_opener = champ_dir / "01_opener_tape_reel.png"
-    ref_noir = champ_dir / "03_noir_brain_xray.png"
-    if not video_p.exists() or not ref_opener.exists() or not ref_noir.exists():
+    if not video_p.exists():
         return None, {}
 
     timings = qa.get("scene_timings") or []
@@ -124,21 +121,25 @@ def build_champion_parity_sheet(out_dir: Path, qa: dict) -> tuple[Path | None, d
         tw, th = 360, 640
         pad = 20
         header_h = 34
-        cols = 3 if has_packaging else 2
+        cols = 2
+        rows = 2 if has_packaging else 1
         grid_w = cols * tw + (cols + 1) * pad
-        grid_h = 2 * (th + header_h) + 3 * pad
+        grid_h = rows * (th + header_h) + (rows + 1) * pad
         canvas = Image.new("RGB", (grid_w, grid_h), (15, 17, 23))
         draw = ImageDraw.Draw(canvas)
 
-        cells = [
-            (0, 0, ref_opener, "CHAMPION ep002 - OPENER", (194, 152, 74)),
-            (0, 1, f0_p, "THIS EPISODE - FRAME 0 (t=0.00s)", (56, 189, 248)),
-            (1, 0, ref_noir, "CHAMPION ep002 - NOIR TWIST", (194, 152, 74)),
-            (1, 1, fn_p, f"THIS EPISODE - TWIST (t={noir_t:.2f}s)", (56, 189, 248)),
-        ]
         if has_packaging:
-            cells.append((0, 2, cov_p, "PACKAGING - 4:5 PROFILE COVER", (16, 185, 129)))
-            cells.append((1, 2, s2_p, "PACKAGING - SLIDE 2 RESURFACE", (16, 185, 129)))
+            cells = [
+                (0, 0, f0_p, "FRAME 0 - MUTED HOOK (t=0.00s)", (56, 189, 248)),
+                (0, 1, cov_p, "PACKAGING - 4:5 PROFILE COVER", (16, 185, 129)),
+                (1, 0, fn_p, f"TWIST / CLIMAX (t={noir_t:.2f}s)", (245, 158, 11)),
+                (1, 1, s2_p, "PACKAGING - SLIDE 2 RESURFACE", (16, 185, 129)),
+            ]
+        else:
+            cells = [
+                (0, 0, f0_p, "FRAME 0 - MUTED HOOK (t=0.00s)", (56, 189, 248)),
+                (0, 1, fn_p, f"TWIST / CLIMAX (t={noir_t:.2f}s)", (245, 158, 11)),
+            ]
 
         for r, c, img_p, label, accent in cells:
             x = pad + c * (tw + pad)
@@ -150,7 +151,7 @@ def build_champion_parity_sheet(out_dir: Path, qa: dict) -> tuple[Path | None, d
             canvas.paste(im, (x, y + header_h))
             draw.rectangle([x, y, x + tw, y + header_h + th], outline=(48, 54, 68), width=1)
 
-        out_p = out_dir / "champion_parity.png"
+        out_p = out_dir / "visual_audit_sheet.png"
         canvas.save(out_p)
         return out_p, pix_checks
 
@@ -165,20 +166,20 @@ def build_critic_packet(out_dir: Path) -> dict:
     qa = json.loads(qa_p.read_text(encoding="utf-8"))
     energy = json.loads(en_p.read_text(encoding="utf-8")) if en_p.exists() else {}
 
-    champ_p, pix_checks = build_champion_parity_sheet(out_dir, qa)
+    audit_p, pix_checks = build_visual_audit_sheet(out_dir, qa)
     car_slides = sorted((out_dir / "carousel").glob("slide_*.png")) if (out_dir / "carousel").exists() else []
     artifacts = {
         "video": str(out_dir / "final_video.mp4") if (out_dir / "final_video.mp4").exists() else None,
         "qa_sheet": str(out_dir / "qa_sheet.png") if (out_dir / "qa_sheet.png").exists() else None,
         "transition_sheet": str(out_dir / "transition_sheet.png") if (out_dir / "transition_sheet.png").exists() else None,
-        "champion_parity": str(champ_p) if champ_p and champ_p.exists() else None,
+        "visual_audit_sheet": str(audit_p) if audit_p and audit_p.exists() else None,
         "cover_4x5": str(out_dir / "cover_4x5.png") if (out_dir / "cover_4x5.png").exists() else None,
         "story_card": str(out_dir / "story_card.png") if (out_dir / "story_card.png").exists() else None,
         "carousel_slide_01": str(car_slides[0]) if car_slides else None,
         "carousel_slide_02_resurface": str(car_slides[1]) if len(car_slides) >= 3 else None,
         "carousel_closer": str(car_slides[-1]) if len(car_slides) >= 2 else None,
     }
-    # champion_parity is MANDATORY in v15.0 (missing champion refs or parity sheet is a BLOCKER)
+    # visual_audit_sheet is MANDATORY in v15.0 (missing audit board is a BLOCKER)
     optional_keys = {"carousel_slide_01", "carousel_slide_02_resurface", "carousel_closer"}
     missing = [k for k, v in artifacts.items() if v is None and k not in optional_keys]
 

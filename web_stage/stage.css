@@ -66,7 +66,7 @@ html, body {
 
 /* ==================== THEME & 3 ICONIC PUBLICATION PRESETS ==================== */
 #root {
-  /* ep002 Champion Sunlit Archival Paper Palette (All pairs WCAG AA/AAA) */
+  /* Sunlit Archival Paper Palette (All pairs WCAG AA/AAA) */
   --bg: #F7F3EA;
   --surface: rgba(252, 249, 242, 0.94);
   --surface-solid: #FFFDF8;
@@ -104,7 +104,7 @@ html, body {
 
 #root.theme-noir,
 #stageViewport.theme-noir {
-  /* ep002 Champion Luminous Prussian-Slate Noir (zero flat black) */
+  /* Luminous Prussian-Slate Noir (zero flat black) */
   --bg: #141F33;
   --surface: rgba(18, 28, 44, 0.95);
   --surface-solid: #1E2A42;
@@ -210,7 +210,7 @@ html, body {
   --stage-x: 128px;
 }
 
-/* ==================== LAYER 0: EP002 ARCHIVAL PRINT MATERIALITY ==================== */
+/* ==================== LAYER 0: ARCHIVAL PRINT MATERIALITY ==================== */
 #bgLayer {
   position: absolute;
   inset: 0;
@@ -292,7 +292,7 @@ html, body {
 
 #root.theme-noir #bgKeylight,
 #root.theme-blueprint #bgKeylight {
-  /* ep002 sapphire-slate studio keylight — zero olive smudge */
+  /* Sapphire-slate studio keylight — zero olive smudge */
   background: radial-gradient(ellipse 72% 46% at 44% 41%, rgba(45, 68, 108, 0.64) 0%, rgba(26, 40, 66, 0.34) 48%, rgba(12, 19, 32, 0.84) 100%);
 }
 
@@ -816,7 +816,7 @@ html, body {
 
 #root.dark-hud .sc-source { color: #B8C4D8; }
 
-/* ep002 Swiss Architectural Plate (1px hairline + 3px accent top bar + soft shadow) */
+/* Swiss Architectural Plate (1px hairline + 3px accent top bar + soft shadow) */
 .arch-card {
   position: relative;
   background: var(--surface);
@@ -894,7 +894,7 @@ html, body {
   filter: drop-shadow(0 14px 18px rgba(18, 26, 42, 0.18));
 }
 
-/* ep002 Coral-Laser Gold X-Ray Scan Beam with Atmospheric Halo */
+/* Coral-Laser Gold X-Ray Scan Beam with Atmospheric Halo */
 .xray-laser {
   position: absolute;
   top: -10px;
@@ -921,7 +921,7 @@ html, body {
 .crop-bl { bottom: -7px; left: -7px; border-width: 0 0 2px 2px; }
 .crop-br { bottom: -7px; right: -7px; border-width: 0 2px 2px 0; }
 
-/* Rubber Stamp Slam (ep002 Crisp 3px Chamfered Print Seal — retains ink distress when settled) */
+/* Rubber Stamp Slam (Crisp 3px Chamfered Print Seal — retains ink distress when settled) */
 .rubber-stamp {
   position: absolute;
   right: 12px;
@@ -1023,7 +1023,7 @@ html, body {
   font-style: italic;
 }
 
-/* ep002 Grounded Studio Tabletop Horizon Plane (y = 1136px / 59% — physical objects rest on desk) */
+/* Grounded Studio Tabletop Horizon Plane (y = 1136px / 59% — physical objects rest on desk) */
 #bgFloor {
   position: absolute;
   left: 0;
@@ -1072,7 +1072,7 @@ html, body {
   pointer-events: none;
 }
 
-/* ep002 Champion Frameless Editorial Captions — Newsreader Bold + Crisp 3px Chamfered Ink Block */
+/* Frameless Editorial Captions — Newsreader Bold + Crisp 3px Chamfered Ink Block */
 #captionLine.style-newsreader_box {
   font-family: var(--editorial-font);
   font-size: 50px;
@@ -1195,7 +1195,7 @@ html, body {
   justify-content: center;
 }
 
-/* Track-Matte Editorial Line Reveals (Vox / NYT Op-Docs / ep002) */
+/* Track-Matte Editorial Line Reveals (Vox / NYT Op-Docs) */
 .tm-clip {
   display: block;
   overflow: hidden;
@@ -1224,7 +1224,7 @@ html, body {
   overflow: visible;
 }
 
-/* ep002 Frame-1 Swinging Dark-Slate Hanging Evidence Tag (drop-shadow on wrapper so clip-path preserves it!) */
+/* Frame-1 Swinging Dark-Slate Hanging Evidence Tag (drop-shadow on wrapper so clip-path preserves it!) */
 #stageContent > :not(.masthead-wrap):has(> .hanging-tag-wrap) > .sc-kicker-row,
 #stageContent > :not(.masthead-wrap):has(> .hanging-tag-wrap) > .sc-title {
   max-width: calc(100% - 224px);
@@ -1633,7 +1633,7 @@ html, body {
   color: #D6E0F0;
 }
 
-/* ep002 Monumental Centered Editorial Masthead + Thesis Ribbon + Tabletop Horizon Prop */
+/* Monumental Centered Editorial Masthead + Thesis Ribbon + Tabletop Horizon Prop */
 .masthead-wrap {
   width: 100%;
   height: 100%;

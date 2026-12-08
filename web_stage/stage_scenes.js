@@ -219,7 +219,7 @@
     const beatStrike = getBeats(ev, 'strike')[0] || null;
     const beatUnderline = getBeats(ev, 'underline')[0] || null;
 
-    // 1. TITLE / HERO / ART (Track-Matte Line Reveals + ep002 Monumental Masthead + Living Animated Props)
+    // 1. TITLE / HERO / ART (Track-Matte Line Reveals + Monumental Masthead + Living Animated Props)
     if (['title', 'hero', 'hook_title', 'cta_outro', 'art'].includes(stype)) {
       const hasBg = Boolean(assets[`bg:${idx}`]);
       const animProp = sc.animated_prop ? String(sc.animated_prop).toLowerCase() : '';
@@ -244,7 +244,7 @@
         return renderArtStageHTML(idx, sc, meta, lt, ev, assets, accent, boxH, beatXray, beatPins);
       };
 
-      // ep002 Champion Monumental Centered Masthead Layout (layout: "masthead")
+      // Monumental Centered Editorial Masthead Layout (layout: "masthead")
       if (layoutMode === 'masthead') {
         const mSize = headline.length <= 16 ? 104 : (headline.length <= 32 ? 84 : 68);
         return `<div class="masthead-wrap" style="transform:translate3d(0,${yIn.toFixed(2)}px,0);opacity:${exitOp};">

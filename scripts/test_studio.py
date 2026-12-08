@@ -473,7 +473,7 @@ def test_full_mp4_25_gate_qa_web() -> None:
         assert "## 4. Comment-to-DM Automation Funnel (`RECEIPT`)" in pp_txt
         assert "/40` chars)" in pp_txt
         pkt = gc_mod.build_critic_packet(out_dir)
-        assert pkt["artifacts"].get("champion_parity") and Path(pkt["artifacts"]["champion_parity"]).exists(), "champion_parity.png missing!"
+        assert pkt["artifacts"].get("visual_audit_sheet") and Path(pkt["artifacts"]["visual_audit_sheet"]).exists(), "visual_audit_sheet.png missing!"
         assert not any(f["severity"] == "BLOCKER" for f in pkt["automated_findings"]), f"Gauntlet blockers: {pkt}"
 
 
@@ -811,12 +811,12 @@ def test_v15_fail_closed_qa_anti_repetition_and_gauntlet() -> None:
         same_nar = qa.verify_hook_variant_distinctness(mp4_a, mp4_b, {"scenes": [{"narration": "Same exact spoken hook."}]}, {"narration": "Same exact spoken hook."})
         assert same_nar["distinct"] is False, f"Dual distinctness failed to reject clone narration: {same_nar}"
 
-        # 3. Gauntlet critic enforces mandatory champion_parity.png (BLOCKER when absent) and squint-test hierarchy (MAJOR on flat video)
+        # 3. Gauntlet critic enforces mandatory visual_audit_sheet.png (BLOCKER when absent) and squint-test hierarchy (MAJOR on flat video)
         out_missing = tp / "fake_ep_missing"
         out_missing.mkdir()
         (out_missing / "qa_report.json").write_text(json.dumps({"passed": True, "studio_score": 98, "viral_score": 98, "errors": [], "metrics": {}}), encoding="utf-8")
         pkt_m = gc_mod.build_critic_packet(out_missing)
-        assert any(f["severity"] == "BLOCKER" and "champion_parity" in f["issue"] for f in pkt_m["automated_findings"]), f"Missing mandatory champion_parity BLOCKER: {pkt_m}"
+        assert any(f["severity"] == "BLOCKER" and "visual_audit_sheet" in f["issue"] for f in pkt_m["automated_findings"]), f"Missing mandatory visual_audit_sheet BLOCKER: {pkt_m}"
 
         out_flat = tp / "fake_ep_flat"
         out_flat.mkdir()

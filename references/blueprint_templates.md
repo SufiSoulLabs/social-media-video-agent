@@ -4,7 +4,7 @@ Use one of these 7 battle-tested structural skeletons so every episode hits **>=
 
 ---
 
-## Blueprint 1 — "The Quiet *New Yorker* Masthead Dossier" (Champion `ep002` Soul)
+## Blueprint 1 — "The Quiet *New Yorker* Masthead Dossier" (Exhibit B Flagship)
 **Goal:** Maximum Follower Conversion (`>= 1.5%` follows/view) & Aesthetic Brand Lock. Target: **30–38s** (6 scenes). Preset: `exhibit_b`.
 
 | Scene | Type | Theme | Target Dur | Visual Turn / `beats[]` | Word Budget | Role |
