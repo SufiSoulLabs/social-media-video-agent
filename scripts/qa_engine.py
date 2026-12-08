@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""8-Dimension Anti-Slop/Humanizer Viral Linter & 18-Gate Broadcast QA Engine (Exhibit B Apex v9.0).
+"""8-Dimension Anti-Slop/Humanizer Viral Linter & Fail-Closed Broadcast QA Engine (Exhibit B Apex Cinema v15.0).
 
 Evaluates episode_plan.json pre-render (--lint-only, <15ms) across 8 dimensions
 (hook, pacing, shareability, craft, math, voice_clarity, loop, search_seo_and_dm_reflex)
 with 5-check AI-Humanizer (slop ban, invisible watermarks, em-dash abuse, FK grade, burstiness),
-Jaccard episode-fingerprint originality, and on-screen number grounding — and enforces
-18 hard post-render broadcast gates including real pixel motion energy / frozen-hold detection,
-±6f cut integrity, and 0px DOM safe-zone / text-collision verification.
+Jaccard episode-fingerprint originality, anti-repetition checks, and expanded on-screen number
+grounding — and enforces fail-closed post-render broadcast gates including Klik Anim p10
+floor-relative motion energy, 3-segment 3.2Mbps social SSIM, encoded AAC loudness/true-peak,
+zero broken images, hero scale >=140px, frame0 edge density, consistent neural voice,
+packaging DOM QA, ±6f cut integrity, and dual visual+verbal Trial Reel originality.
 """
 
 from __future__ import annotations
@@ -17,21 +19,24 @@ import operator
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_engine import normalize_for_tts, run_cmd, strip_pause_tags
+from studio_common import STUDIO_VERSION, default_history_path
 
 W, H = 1080, 1920
 FILLER_TAGS = {"#fyp", "#viral", "#explore", "#reels", "#trending", "#instagood", "#foryou", "#foryoupage", "#viralreels", "#shorts"}
 CTA_RE = re.compile(r"(?i)\b(?:save this|share this|send this|follow (?:me|for)|comment\b|dm me|link in bio)\b")
 BAIT_CTA_RE = re.compile(r"(?i)\b(?:like and subscribe|smash that|comment yes|drop a |follow for more|share this with \d|link in bio)\b")
-BANNED_OPENER_RE = re.compile(r"(?i)^\s*(?:so|and|but|or|well|hey\s+guys|hi\s+everyone|welcome\s+back|in\s+this\s+video|today\s+we(?:'re|\s+are)|let's\s+talk\s+about|did\s+you\s+know)\b")
+BANNED_OPENER_RE = re.compile(r"(?i)^\s*(?:so|and|but|or|well|basically|honestly|today|hey\s+guys|hi\s+everyone|welcome\s+back|in\s+this\s+video|today\s+we(?:'re|\s+are)|let's\s+talk\s+about|did\s+you\s+know)\b")
 INVISIBLE_WATERMARK_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u2060]")
 AI_SLOP_RE = re.compile(
-    r"(?i)\b(?:delve|tapestry|testament|paramount|multifaceted|intricate|realm|nuanced|game[- ]changer|"
+    r"(?i)\b(?:delve|tapestry|testament|paramount|multifaceted|intricate|realm|nuanced|landscape|game[- ]changer|"
     r"quietly\s+reshaping|quietly\s+revolutionizing|unlock\s+the\s+power|elevate\s+your|"
     r"here(?:'s|\s+is)\s+the\s+(?:dark\s+)?truth|the\s+dark\s+truth|most\s+people\s+don'?t\s+realize|"
     r"nobody\s+talks\s+about\s+this|let'?s\s+break\s+it\s+down|buckle\s+up|you\s+won'?t\s+believe|"
@@ -119,11 +124,6 @@ def verify_computed_values(computed: dict) -> list[str]:
     return errs
 
 
-def default_history_path() -> Path:
-    env_p = os.environ.get("VIDEO_AGENT_HISTORY_FILE")
-    return Path(env_p) if env_p else (Path.home() / ".cache" / "video-agent-history.jsonl")
-
-
 def _load_recent_history(history_path: Path, n: int = 5) -> list[dict]:
     if not history_path.exists():
         return []
@@ -166,8 +166,8 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
     if len(set(m.group(0).lower() for m in CTA_RE.finditer(ig_cap))) > 1:
         deduct("shareability", 5, "instagram_caption stacks multiple CTAs (pick 1 single CTA)")
     yt_title = str(meta.get("youtube_title") or plan.get("title") or "").strip()
-    if len(yt_title) > 65:
-        deduct("shareability", 3, f"youtube_title is {len(yt_title)} chars (keep <=60 for mobile)")
+    if len(yt_title) > 40:
+        deduct("shareability", 4 if len(yt_title) > 60 else 2, f"youtube_title is {len(yt_title)} chars (keep <=40 for mobile Shorts feed)")
     if not str(meta.get("pinned_comment", "")).strip():
         deduct("shareability", 3, "missing pinned_comment (add a debate or series-binge prompt)")
 
@@ -202,6 +202,16 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         if types[i] == types[i - 1] and types[i] not in ("title", "art", "hero"):
             deduct("craft", 5, f"scenes {i} and {i + 1} repeat identical type '{types[i]}' back-to-back")
             break
+    # Anti-repetition: flag 3+ consecutive identical archetypes (including title/hero) OR 3+ identical explicit camera moves
+    for i in range(2, len(types)):
+        if types[i] == types[i - 1] == types[i - 2]:
+            deduct("craft", 5, f"scenes {i - 1}-{i + 1} repeat '{types[i]}' 3x in a row (break monotony with data/map/receipt/xray)")
+            break
+    cams = [str(s.get("camera") or "").lower().strip() for s in scenes]
+    for i in range(2, len(cams)):
+        if cams[i] and cams[i] == cams[i - 1] == cams[i - 2]:
+            deduct("craft", 4, f"scenes {i - 1}-{i + 1} repeat identical camera move '{cams[i]}' 3x in a row (alternate lens language)")
+            break
     for idx_s, sc in enumerate(scenes):
         st_s = str(sc.get("type", "title")).lower()
         if st_s in ("bars", "bar_chart") and len(sc.get("bars", [])) > 5:
@@ -228,7 +238,7 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
                     cand = Path(str(raw_p))
                     if not cand.exists() and not (plan_dir / cand).exists():
                         deduct("craft", 4, f"scene {idx_s + 1} {ak} file not found: '{raw_p}' (checked cwd and {plan_dir.name}/)")
-            for list_k in ("polaroids", "nodes"):
+            for list_k in ("polaroids", "nodes", "stops"):
                 for item in (sc.get(list_k) or []):
                     if isinstance(item, dict) and item.get("image"):
                         raw_p = str(item["image"])
@@ -250,7 +260,7 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         # 2026 IG Reels Anti-"Mostly Text" guard: ensure >=50% scenes have visual art or rich graphic archetype
         visual_scenes = sum(
             1 for s in scenes
-            if (s.get("art_image") or s.get("bg_image") or s.get("before_image") or s.get("left_image")
+            if (s.get("art_image") or s.get("animated_prop") or s.get("bg_image") or s.get("before_image") or s.get("left_image")
                 or str(s.get("type", "title")).lower() in _VISUAL_FOCAL_TYPES)
         )
         if visual_scenes / len(scenes) < 0.50:
@@ -260,8 +270,8 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         spec_hits = len(SPECIFIC_RE.findall(full_nar))
         if spec_hits / (wc / 50.0) < 1.5:
             deduct("shareability", 6, "low specificity density (add concrete numbers, names, dates, or dollar figures)")
-        if not any(s.get("art_image") or s.get("bg_image") or s.get("before_image") or s.get("left_image") or s.get("polaroids") for s in scenes):
-            deduct("craft", 7, "no bespoke art_image/bg_image plates (generate 2-4 physical storytelling plates)")
+        if not any(s.get("art_image") or s.get("animated_prop") or s.get("bg_image") or s.get("before_image") or s.get("left_image") or s.get("polaroids") for s in scenes):
+            deduct("craft", 7, "no bespoke art_image/animated_prop/bg_image plates (generate 2-4 physical storytelling plates)")
 
     # 4. Exact math verification
     math_errs = verify_computed_values(plan.get("computed_values") or {})
@@ -418,10 +428,25 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         elif max_jaccard > 0.65:
             deduct("craft", 4, f"episode structural fingerprint Jaccard={max_jaccard:.2f} > 0.65 vs recent episodes (vary archetype order/preset)")
 
-    # 9. On-Screen Number Grounding Check (zero hallucinated/ungrounded headline figures)
-    ungrounded_nums = check_number_grounding(plan) if plan.get("strict_number_grounding") else []
+    # 9. On-Screen Number Grounding Check (DEFAULT-ON in v13.0; opt-out only via strict_number_grounding: false)
+    ungrounded_nums = check_number_grounding(plan) if plan.get("strict_number_grounding", True) is not False else []
     if ungrounded_nums:
         deduct("math", 5, f"ungrounded on-screen figures not found in narration/computed_values/sources: {', '.join(ungrounded_nums[:4])}")
+
+    s0_nar_clean = strip_pause_tags(str((scenes[0].get("narration") if scenes else "") or "")).strip()
+    weak_opener_hit = bool(s0_nar_clean and BANNED_OPENER_RE.search(s0_nar_clean))
+    long_hold_scenes: list[int] = []
+    if scenes_meta:
+        for sm in scenes_meta:
+            idx_m = int(sm.get("index", 0))
+            dur_m = float(sm.get("dur", 0.0))
+            sc_m = scenes[idx_m] if idx_m < len(scenes) else {}
+            has_beat = bool(
+                sc_m.get("beats") or sc_m.get("stamp_word") or sc_m.get("reveal_word")
+                or sc_m.get("redact_word") or sc_m.get("xray_word")
+            )
+            if dur_m > 8.5 and not has_beat:
+                long_hold_scenes.append(idx_m + 1)
 
     return {
         "viral_score": max(0, min(100, score)),
@@ -432,6 +457,8 @@ def evaluate_plan(plan: dict, scenes_meta: list[dict] | None = None,
         "estimated_wpm": est_wpm,
         "max_jaccard_similarity": max_jaccard,
         "ungrounded_numbers": ungrounded_nums,
+        "weak_opener_hit": weak_opener_hit,
+        "long_hold_scenes": long_hold_scenes,
         "clean_tags": clean_tags,
         "warnings": warns,
         "math_errors": math_errs,
@@ -458,32 +485,101 @@ def compute_episode_fingerprint(plan: dict) -> set[str]:
     return feats
 
 
+def _canonical_num(raw: str) -> str:
+    s = re.sub(r"[^0-9.]", "", str(raw or "")).rstrip(".")
+    if not s:
+        return ""
+    try:
+        return f"{float(s):g}"
+    except ValueError:
+        return s
+
+
 def check_number_grounding(plan: dict) -> list[str]:
-    """Verify prominent currency/percent figures shown in headlines/titles appear in narration, computed_values, or sources."""
+    """Verify prominent currency, percent, stat, waterfall, chart-highlight, multiplier, and year figures appear in narration/computed_values/sources."""
     scenes = plan.get("scenes") or []
     corpus_parts = [strip_pause_tags(str(sc.get("narration", ""))) for sc in scenes]
-    for k, spec in (plan.get("computed_values") or {}).items():
+    for _k, spec in (plan.get("computed_values") or {}).items():
         if isinstance(spec, dict):
             corpus_parts.append(f"{spec.get('expr', '')} {spec.get('expected', '')}")
     for src in (plan.get("sources") or []):
         if isinstance(src, dict):
-            corpus_parts.append(f"{src.get('label', '')} {src.get('url', '')} {src.get('quote', '')}")
+            # Explicitly exclude src.get("url") so URL IDs/years never falsely ground hallucinated numbers
+            lbl = re.sub(r"https?://\S+", " ", str(src.get("label", "")))
+            qt = re.sub(r"https?://\S+", " ", str(src.get("quote", "")))
+            corpus_parts.append(f"{lbl} {qt}")
     corpus = " ".join(corpus_parts).replace(",", "")
-    grounded = set(re.findall(r"\d+(?:\.\d+)?", corpus))
+    grounded: set[str] = set()
+    for raw_n in re.findall(r"\d+(?:\.\d+)?", corpus):
+        cn = _canonical_num(raw_n)
+        if cn:
+            grounded.add(cn)
+            # If spoken cents (e.g. "38 cents"), also ground "$0.38"
+            try:
+                fv = float(raw_n)
+                if 1.0 <= fv < 100.0 and "cent" in corpus.lower():
+                    grounded.add(_canonical_num(f"{fv / 100.0:.2f}"))
+            except ValueError:
+                pass
+
+    def _scan_text(txt: str, out: list[str], scan_mult_year: bool = False) -> None:
+        clean_t = re.sub(r"https?://\S+", " ", str(txt or ""))
+        pat = r"(?:\$\d[\d,.]*|\d[\d,.]*%|\b\d+(?:\.\d+)?[xX]\b|\b(?:19|20)\d{2}\b)" if scan_mult_year else r"(?:\$\d[\d,.]*|\d[\d,.]*%)"
+        for tok in re.findall(pat, clean_t):
+            cn = _canonical_num(tok)
+            if cn and cn not in grounded:
+                out.append(tok)
+
     ungrounded: list[str] = []
     for sc in scenes:
-        for key in ("headline", "title", "metric", "metric_value", "callout", "delta_badge"):
-            val = str(sc.get(key) or "")
-            for tok in re.findall(r"(?:\$\d[\d,.]*|\d[\d,.]*%)", val):
-                num = re.sub(r"[^0-9.]", "", tok).rstrip(".")
-                if num and num not in grounded and num.rstrip("0").rstrip(".") not in grounded:
-                    ungrounded.append(tok)
+        stype = str(sc.get("type", "")).lower()
+        for key in ("headline", "title", "metric", "metric_value", "callout", "delta_badge", "clause", "subtext", "verdict"):
+            _scan_text(sc.get(key), ungrounded, scan_mult_year=(key in ("headline", "title", "metric", "metric_value", "callout")))
+        # Structured stat.value (+ prefix/suffix)
+        if stype in ("stat", "big_stat") and sc.get("value") is not None:
+            raw_sv = f"{sc.get('prefix', '')}{sc.get('value')}{sc.get('suffix', '')}"
+            cn_sv = _canonical_num(raw_sv)
+            if cn_sv and cn_sv not in grounded:
+                ungrounded.append(raw_sv)
+        # Structured chart highlight point
+        if stype == "chart" and isinstance(sc.get("points"), list) and sc["points"]:
+            hi_i = sc.get("highlight_index")
+            hi_idx = int(hi_i) if hi_i is not None else (len(sc["points"]) - 1)
+            if 0 <= hi_idx < len(sc["points"]) and isinstance(sc["points"][hi_idx], dict):
+                yv = sc["points"][hi_idx].get("y")
+                if yv is not None and (sc.get("y_prefix") or sc.get("y_suffix")):
+                    raw_cy = f"{sc.get('y_prefix', '')}{yv}{sc.get('y_suffix', '')}"
+                    cn_cy = _canonical_num(raw_cy)
+                    if cn_cy and cn_cy not in grounded:
+                        ungrounded.append(raw_cy)
+        # Structured waterfall steps
+        if stype in ("waterfall", "bridge") and isinstance(sc.get("steps"), list):
+            w_pre = sc.get("prefix", "$")
+            w_suf = sc.get("suffix", "")
+            for st_item in sc["steps"]:
+                if isinstance(st_item, dict) and st_item.get("value") is not None:
+                    raw_wv = f"{w_pre}{st_item.get('value')}{w_suf}"
+                    if re.search(r"[$%]", raw_wv) or st_item.get("highlight") or str(st_item.get("kind", "")).lower() in ("total", "result"):
+                        cn_wv = _canonical_num(raw_wv)
+                        if cn_wv and cn_wv not in grounded:
+                            ungrounded.append(raw_wv)
+        tot = sc.get("total")
+        if isinstance(tot, dict):
+            _scan_text(tot.get("value"), ungrounded)
+        for list_k in ("items", "rows", "bars", "points", "steps", "tiers", "stops", "nodes"):
+            for it in (sc.get(list_k) or []):
+                if isinstance(it, dict):
+                    for sub_k in ("value", "display", "sub", "desc", "label", "title"):
+                        _scan_text(it.get(sub_k), ungrounded)
     return sorted(set(ungrounded))
 
 
 def measure_motion_energy(out_mp4: Path, skip_tail_s: float = 0.0) -> dict:
-    """Decode rendered MP4 at 108x192@30fps grayscale and measure real pixel motion energy & frozen holds."""
+    """Decode rendered MP4 at 108x192@30fps grayscale and measure Klik Anim p10 floor-relative motion energy & frozen holds."""
     w, h = 108, 192
+    # Crop out top masthead/HUD (y<236 -> 24px) & bottom caption strip/motes (y>1232 -> 123px) so static slides can't cheat
+    y0_crop, y1_crop = 24, 124
+    x0_crop, x1_crop = 6, 92
     try:
         proc = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", str(out_mp4), "-vf", f"fps=30,scale={w}:{h},format=gray",
@@ -492,13 +588,24 @@ def measure_motion_energy(out_mp4: Path, skip_tail_s: float = 0.0) -> dict:
         )
         n_frames = len(proc.stdout) // (w * h)
         if n_frames < 4:
-            return {"frames": n_frames, "still_pct": 0.0, "max_frozen_hold_s": 0.0, "median_diff": 1.0,
-                    "mean_diff": 1.0, "hard_cuts": 0, "per_second_energy": []}
+            return {"frames": n_frames, "failed": True, "error": "too_few_frames",
+                    "still_pct": 100.0, "max_frozen_hold_s": 99.0, "median_diff": 0.0,
+                    "mean_diff": 0.0, "full_mean_diff": 0.0, "p10_floor": 0.0,
+                    "peak_to_floor_ratio": 0.0, "rest_ratio_pct": 100.0, "hard_cuts": 0, "per_second_energy": []}
         arr = np.frombuffer(proc.stdout[: n_frames * w * h], dtype=np.uint8).reshape(n_frames, h, w).astype(np.float32)
-        diffs = np.abs(np.diff(arr, axis=0)).mean(axis=(1, 2))
+        stage_arr = arr[:, y0_crop:y1_crop, x0_crop:x1_crop]
+        diffs = np.abs(np.diff(stage_arr, axis=0)).mean(axis=(1, 2))
+        full_diffs = np.abs(np.diff(arr, axis=0)).mean(axis=(1, 2))
         trim_end = max(1, len(diffs) - int(round(skip_tail_s * 30)))
         active_diffs = diffs[:trim_end]
-        still_mask = active_diffs < 0.14
+        # Klik Anim A18 p10 floor-relative motion profile (distinguishes genuine choreography from ambient ink-boil jitter)
+        p10_floor = float(np.percentile(active_diffs, 10))
+        p95_peak = float(np.percentile(active_diffs, 95))
+        peak_to_floor = round(p95_peak / max(p10_floor, 0.05), 2)
+        rest_thr = max(0.16, p10_floor * 1.45)
+        rest_ratio_pct = round(float((active_diffs <= rest_thr).mean() * 100.0), 1)
+
+        still_mask = active_diffs < 0.12
         max_run, cur_run = 0, 0
         for is_still in still_mask:
             if is_still:
@@ -510,38 +617,133 @@ def measure_motion_energy(out_mp4: Path, skip_tail_s: float = 0.0) -> dict:
         per_sec = [round(float(diffs[i * 30 : (i + 1) * 30].mean()), 2) for i in range(max(1, len(diffs) // 30))]
         return {
             "frames": int(n_frames),
+            "failed": False,
             "still_pct": round(float(still_mask.mean() * 100.0), 1),
             "max_frozen_hold_s": round(max_run / 30.0, 2),
             "median_diff": round(float(np.median(active_diffs)), 2),
             "mean_diff": round(float(active_diffs.mean()), 2),
+            "full_mean_diff": round(float(full_diffs[:trim_end].mean()), 2),
+            "p10_floor": round(p10_floor, 3),
+            "p95_peak": round(p95_peak, 2),
+            "peak_to_floor_ratio": peak_to_floor,
+            "rest_ratio_pct": rest_ratio_pct,
             "hard_cuts": int((diffs > 14.0).sum()),
             "per_second_energy": per_sec,
         }
     except Exception as exc:
-        return {"error": str(exc), "still_pct": 0.0, "max_frozen_hold_s": 0.0, "median_diff": 0.0,
-                "mean_diff": 0.0, "hard_cuts": 0, "per_second_energy": []}
+        # Fail-closed on FFmpeg decode error: never falsely report 0 frozen holds!
+        return {"error": str(exc), "failed": True, "still_pct": 100.0, "max_frozen_hold_s": 99.0, "median_diff": 0.0,
+                "mean_diff": 0.0, "full_mean_diff": 0.0, "p10_floor": 0.0, "p95_peak": 0.0,
+                "peak_to_floor_ratio": 0.0, "rest_ratio_pct": 100.0, "hard_cuts": 0, "per_second_energy": []}
 
 
-def _measure_social_ssim(out_mp4: Path) -> float | None:
-    """Simulate hostile 3.2 Mbps social platform re-encode on first 5s and measure SSIM resilience."""
+def _measure_social_ssim(out_mp4: Path, dur_s: float | None = None) -> float | None:
+    """Simulate hostile 3.2 Mbps social re-encode across 3 segments (Opener, Mid/Twist, Closer) and return min SSIM."""
     try:
+        if dur_s is None:
+            info = json.loads(run_cmd(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(out_mp4)]))
+            dur_s = float((info.get("format") or {}).get("duration", 5.0))
+        if dur_s <= 8.5:
+            segments = [(0.0, min(5.0, max(1.0, dur_s)))]
+        else:
+            seg_len = 3.0
+            mid_t = max(0.0, dur_s * 0.50 - seg_len * 0.5)
+            end_t = max(0.0, dur_s - seg_len)
+            segments = [(0.0, seg_len), (mid_t, seg_len), (end_t, seg_len)]
+
+        scores: list[float] = []
         with tempfile.TemporaryDirectory() as td:
-            reenc = Path(td) / "reenc.mp4"
-            subprocess.run(
-                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-t", "5", "-i", str(out_mp4),
-                 "-c:v", "libx264", "-preset", "veryfast", "-b:v", "3200k", "-maxrate", "3500k", "-bufsize", "6400k",
-                 "-an", str(reenc)],
-                check=True, capture_output=True,
-            )
-            proc = subprocess.run(
-                ["ffmpeg", "-hide_banner", "-t", "5", "-i", str(out_mp4), "-i", str(reenc),
-                 "-lavfi", "ssim", "-f", "null", "-"],
-                capture_output=True, text=True,
-            )
-            m = re.search(r"All:([0-9.]+)", proc.stderr)
-            return round(float(m.group(1)), 4) if m else None
+            for si, (st_t, slen) in enumerate(segments):
+                orig_seg = Path(td) / f"orig_{si}.mp4"
+                reenc = Path(td) / f"reenc_{si}.mp4"
+                subprocess.run(
+                    ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                     "-ss", f"{st_t:.3f}", "-t", f"{slen:.3f}", "-i", str(out_mp4),
+                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-an", str(orig_seg)],
+                    check=True, capture_output=True,
+                )
+                subprocess.run(
+                    ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                     "-i", str(orig_seg),
+                     "-c:v", "libx264", "-preset", "veryfast", "-b:v", "3200k", "-maxrate", "3500k", "-bufsize", "6400k",
+                     "-an", str(reenc)],
+                    check=True, capture_output=True,
+                )
+                proc = subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-i", str(orig_seg), "-i", str(reenc),
+                     "-lavfi", "ssim", "-f", "null", "-"],
+                    capture_output=True, text=True,
+                )
+                m = re.search(r"All:([0-9.]+)", proc.stderr)
+                if m:
+                    scores.append(float(m.group(1)))
+        return round(min(scores), 4) if scores else None
     except Exception:
         return None
+
+
+def _measure_mp4_loudness(out_mp4: Path) -> dict | None:
+    """Measure integrated LUFS, LRA, and True Peak (dBTP) directly on the encoded AAC final_video.mp4."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(out_mp4), "-vn",
+             "-af", "ebur128=peak=true", "-f", "null", "-"],
+            capture_output=True, text=True, check=False,
+        )
+        txt = proc.stderr or ""
+        m_i = re.findall(r"I:\s*(-?[\d.]+)\s*LUFS", txt)
+        m_lra = re.findall(r"LRA:\s*(-?[\d.]+)\s*LU", txt)
+        m_tp = re.findall(r"Peak:\s*(-?[\d.]+)\s*dBFS", txt)
+        if not m_i:
+            return None
+        return {
+            "lufs": float(m_i[-1]),
+            "lra": float(m_lra[-1]) if m_lra else 4.0,
+            "true_peak_dbtp": float(m_tp[-1]) if m_tp else -1.0,
+        }
+    except Exception:
+        return None
+
+
+def verify_hook_variant_distinctness(
+    main_mp4: Path, variant_mp4: Path, main_plan: dict, variant_scene0: dict
+) -> dict:
+    """Verify a Trial Reel hook variant differs BOTH visually (Frame-0 pixel diff >= 8.0) AND verbally (nar_jaccard < 0.85)."""
+    main_nar = strip_pause_tags(str(((main_plan.get("scenes") or [{}])[0]).get("narration", ""))).lower()
+    var_nar = strip_pause_tags(str((variant_scene0 or {}).get("narration", ""))).lower()
+    w1 = set(re.findall(r"[a-z0-9]+", main_nar))
+    w2 = set(re.findall(r"[a-z0-9]+", var_nar))
+    jac = (len(w1 & w2) / len(w1 | w2)) if (w1 or w2) else 1.0
+    nar_distinct = jac < 0.85
+
+    px_diff = 0.0
+    try:
+        def _grab_f0(mp4: Path) -> np.ndarray:
+            proc = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(mp4), "-vframes", "1",
+                 "-vf", "scale=180:320,format=rgb24", "-f", "rawvideo", "-"],
+                capture_output=True, check=True,
+            )
+            return np.frombuffer(proc.stdout[: 180 * 320 * 3], dtype=np.uint8).astype(np.float32)
+
+        a0 = _grab_f0(main_mp4)
+        b0 = _grab_f0(variant_mp4)
+        if a0.size and a0.size == b0.size:
+            px_diff = round(float(np.abs(a0 - b0).mean()), 2)
+    except Exception:
+        px_diff = 0.0
+
+    visual_distinct = px_diff >= 8.0
+    # Require BOTH visual AND verbal distinctness to protect 2026 IG Originality Score
+    distinct = bool(visual_distinct and nar_distinct)
+    reason = "ok" if distinct else f"Trial Reel variant must differ both visually and verbally (frame0_pixel_diff={px_diff}, nar_jaccard={jac:.2f})"
+    return {
+        "distinct": distinct,
+        "frame0_pixel_diff": px_diff,
+        "narration_jaccard": round(jac, 3),
+        "narration_distinct": nar_distinct,
+        "reason": reason,
+    }
 
 
 def verify_render(
@@ -551,15 +753,18 @@ def verify_render(
     dom_audit: dict | None = None,
     skip_tail_freeze_s: float = 0.0,
     safe_zone: str = "ig",
+    trial_originality_ok: bool = True,
 ) -> dict:
-    """Run 18 hard broadcast & integrity QA gates (spec, sync, LUFS, cuts, SSIM, UI zones, math, loop/silence, DOM/fonts, Frame-0, beats+DOM stamps, overflow/multi-scene contrast, motion energy, text collisions, Jaccard originality, number grounding)."""
+    """Run fail-closed broadcast & integrity QA gates (v15.0) including ±6f cut straddle, Klik Anim p10 motion energy, frame0 edge density, Trial Reel dual distinctness, encoded AAC loudness, 3-segment SSIM, zero broken images, hero scale, consistent neural voice, and packaging QA."""
     info = json.loads(run_cmd(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(out_mp4)]))
     vs = next(s for s in info["streams"] if s["codec_type"] == "video")
     as_ = next(s for s in info["streams"] if s["codec_type"] == "audio")
 
     v_dur, a_dur = float(vs["duration"]), float(as_["duration"])
     drift = abs(v_dur - a_dur)
-    loud = audio.get("loudness") or {}
+    # Measure encoded AAC final_video.mp4 loudness/true-peak directly (fallback to pre-AAC audio dict if unavailable)
+    loud_aac = _measure_mp4_loudness(out_mp4)
+    loud = loud_aac or (audio.get("loudness") or {})
     lufs = float(loud.get("lufs", -14.0))
     lra = float(loud.get("lra", 4.0))
     tp = float(loud.get("true_peak_dbtp", -1.0))
@@ -569,9 +774,11 @@ def verify_render(
     integ = audio.get("integrity") or {}
     edge_db = integ.get("loop_edge_max_dbfs")
     twist_db = integ.get("twist_silence_dbfs")
-    ssim_3m = _measure_social_ssim(out_mp4)
+    ssim_3m = _measure_social_ssim(out_mp4, dur_s=v_dur)
     energy = measure_motion_energy(out_mp4, skip_tail_s=skip_tail_freeze_s)
-    da = dom_audit or {}
+    da = dom_audit if isinstance(dom_audit, dict) else {}
+    has_dom = bool(da) and not bool(da.get("dom_audit_skipped", False))
+    pkg_audit = da.get("packaging_audit") if isinstance(da.get("packaging_audit"), dict) else None
 
     unmatched_cues = [
         cue for ev in (audio.get("events") or []) for cue in (ev.get("unmatched_cues") or [])
@@ -589,14 +796,19 @@ def verify_render(
 
     max_stage_overflow = int(da.get("max_stage_overflow_px", 0))
     max_text_collisions = int(da.get("max_text_collisions", 0))
+    max_broken_images = int(da.get("max_broken_images", 0))
     missing_beat_stamps = int(da.get("missing_beat_stamps", 0))
     tiktok_rail_spill_px = int(da.get("tiktok_rail_spill_px", 0))
-    frame0_contrast = float(da.get("frame0_contrast_ratio", 10.0))
+    frame0_contrast = float(da.get("frame0_contrast_ratio", 0.0 if not has_dom else 10.0))
     min_scene_contrast = float(da.get("min_scene_contrast_ratio", frame0_contrast))
     min_stage_fill = float(da.get("min_stage_fill_ratio", 0.65))
-    min_hero_height_px = int(da.get("min_hero_height_px", 320))
+    min_hero_height_px = int(da.get("min_hero_height_px", 0 if not has_dom else 320))
+    dom_audit_skipped = not has_dom
+    frame0_edge_density = da.get("frame0_edge_density")
     max_jaccard = float(plan_eval.get("max_jaccard_similarity", 0.0))
     ungrounded_nums = plan_eval.get("ungrounded_numbers") or []
+    weak_opener_hit = bool(plan_eval.get("weak_opener_hit", False))
+    long_hold_scenes = plan_eval.get("long_hold_scenes") or []
 
     min_qa_std = min(qa_stds) if qa_stds else 0.0
     frame0_std = qa_stds[0] if qa_stds else 0.0
@@ -605,16 +817,39 @@ def verify_render(
     max_bottom_std = max(bottom_zone_stds) if bottom_zone_stds else 0.0
     fps_ok = str(vs.get("r_frame_rate", "")) in ("30/1", "30000/1000")
 
+    engine_name = str(audio.get("engine") or "unknown").lower()
+    voice_consistent = bool(audio.get("voice_consistent", True))
+    consistent_voice_ok = voice_consistent and ("espeak" not in engine_name)
+
     loop_ok = (edge_db is None) or (float(edge_db) <= -26.0)
     twist_ok = (twist_db is None) or (float(twist_db) <= -32.0)
-    dom_ok = int(da.get("max_hud_spill_px", 0)) == 0 and bool(da.get("fonts_loaded", True))
-    frame0_ok = frame0_std >= 16.0
+    tiktok_ok = (safe_zone not in ("tiktok", "universal")) or (tiktok_rail_spill_px == 0)
+    # Fail-closed DOM audit: never pass if DOM audit is missing or skipped
+    dom_ok = has_dom and int(da.get("max_hud_spill_px", 0)) == 0 and tiktok_ok and bool(da.get("fonts_loaded", False))
+    edge_density_ok = (frame0_edge_density is None) or (0.008 <= float(frame0_edge_density) <= 0.35)
+    frame0_ok = (frame0_std >= 16.0) and edge_density_ok
     beats_ok = len(unmatched_cues) == 0 and missing_beat_stamps == 0
-    overflow_contrast_ok = (max_stage_overflow == 0) and (frame0_contrast >= 4.5) and (min_scene_contrast >= 4.5)
-    energy_ok = float(energy.get("max_frozen_hold_s", 0.0)) <= 1.8 and float(energy.get("still_pct", 0.0)) <= 55.0
-    collisions_ok = max_text_collisions == 0
+    overflow_contrast_ok = has_dom and (max_stage_overflow == 0) and (frame0_contrast >= 4.5) and (min_scene_contrast >= 4.5)
+    # Fail-closed motion energy: reject FFmpeg decode errors AND frozen holds / static slides
+    energy_ok = (
+        not bool(energy.get("failed"))
+        and not energy.get("error")
+        and float(energy.get("max_frozen_hold_s", 99.0)) <= 1.8
+        and float(energy.get("still_pct", 100.0)) <= 55.0
+    )
+    collisions_ok = has_dom and (max_text_collisions == 0)
     jaccard_ok = max_jaccard <= 0.72
     grounding_ok = len(ungrounded_nums) == 0
+    broken_img_ok = has_dom and (max_broken_images == 0)
+    hero_scale_ok = has_dom and (min_hero_height_px >= 140)
+    # Fail-closed packaging QA: missing packaging_audit fails when DOM audit is expected
+    packaging_qa_ok = bool(pkg_audit is not None and pkg_audit.get("passed") is True)
+    # Fail-closed 3.2Mbps SSIM: missing SSIM measurement cannot silently pass
+    ssim_ok = (ssim_3m is not None) and (ssim_3m >= 0.95)
+    n_scenes_aud = len(audio.get("scenes") or [])
+    cuts_pm6f_ok = (min_cut_std >= 12.0) and (len(cut_stds) >= 2 if n_scenes_aud >= 2 else True)
+    opener_pacing_ok = (not weak_opener_hit) and (len(long_hold_scenes) == 0)
+    trial_orig_ok = bool(trial_originality_ok)
 
     gates = {
         "video_spec_1080x1920_30fps_bt709": (
@@ -626,7 +861,8 @@ def verify_render(
         "loudness_target_14lufs": (-16.2 <= lufs <= -11.8) and (tp <= -0.3) and (lra <= 10.5),
         "zero_blank_frames": min_qa_std >= 12.0,
         "cuts_zero_blank": min_cut_std >= 12.0,
-        "social_3mbps_ssim_ge_0_95": (ssim_3m is None) or (ssim_3m >= 0.95),
+        "cuts_straddle_pm6f_verified": cuts_pm6f_ok,
+        "social_3mbps_ssim_ge_0_95": ssim_ok,
         "right_ui_deadzone_clear": (not right_zone_stds) or (max_right_std <= 18.0),
         "bottom_ui_deadzone_clear": (not bottom_zone_stds) or (max_bottom_std <= 18.0),
         "exact_math_verified": len(plan_eval.get("math_errors") or []) == 0,
@@ -639,22 +875,47 @@ def verify_render(
         "zero_dom_text_collisions": collisions_ok,
         "anti_template_jaccard_originality": jaccard_ok,
         "numbers_grounded_in_script_or_sources": grounding_ok,
+        "zero_broken_images": broken_img_ok,
+        "hero_scale_ok": hero_scale_ok,
+        "consistent_neural_voice": consistent_voice_ok,
+        "packaging_qa_ok": packaging_qa_ok,
+        "strong_opener_and_pacing": opener_pacing_ok,
+        "trial_hook_originality_distinct": trial_orig_ok,
     }
 
     errors = [k for k, ok in gates.items() if not ok]
     warns = list(plan_eval["warnings"])
+    if dom_audit_skipped:
+        warns.append("DOM safe-zone/contrast audit was missing or skipped (fail-closed in v15.0)")
+    if not ssim_ok:
+        warns.append(f"3.2Mbps social SSIM check failed or missing (ssim={ssim_3m})")
+    if not edge_density_ok:
+        warns.append(f"Frame-0 edge density {frame0_edge_density} outside [0.008, 0.35] (too blank or cluttered)")
     if not loop_ok:
         warns.append(f"audio loop-seam edge RMS {edge_db} dBFS > -26.0 dBFS (increase final pause_after_s or loop tail fade)")
     if not twist_ok:
         warns.append(f"pre-twist silence window RMS {twist_db} dBFS > -32.0 dBFS (ensure preceding scene has pause_after_s >= 0.30)")
     if safe_zone == "ig" and tiktok_rail_spill_px > 0:
-        warns.append(f"TikTok right-rail overlap: {tiktok_rail_spill_px}px past x=812 (non-blocking in --safe-zone ig; pass --safe-zone universal for TikTok clearance)")
+        warns.append(f"TikTok right-rail overlap: {tiktok_rail_spill_px}px past x=780 (non-blocking in --safe-zone ig; pass --safe-zone universal for TikTok clearance)")
     if unmatched_cues:
         warns.append(f"unmatched word-sync cues: {', '.join(unmatched_cues[:4])}")
     if missing_beat_stamps > 0:
         warns.append(f"{missing_beat_stamps} active stamp/beat-stamp(s) missing from rendered DOM")
-    if min_hero_height_px < 140:
+    if max_broken_images > 0:
+        warns.append(f"{max_broken_images} broken <img> asset(s) failed to load in Chromium stage")
+    if not hero_scale_ok:
         warns.append(f"undersized hero focal element ({min_hero_height_px}px < 140px; enlarge cutout/card for mobile presence)")
+    if not consistent_voice_ok:
+        warns.append(f"voice engine inconsistent or robotic fallback used (engine={audio.get('engine')}, voice_consistent={voice_consistent})")
+    if not packaging_qa_ok:
+        warns.append(f"packaging DOM QA failed or missing on cover/story/carousel: {(pkg_audit or {}).get('violations', ['missing packaging_audit'])[:3]}")
+    if weak_opener_hit:
+        warns.append("weak conjunction/filler Scene-1 opener detected (rewrite first word as a concrete noun/number/claim)")
+    if long_hold_scenes:
+        warns.append(f"scene(s) {long_hold_scenes} hold >8.5s without mid-scene beat cues")
+    if not trial_orig_ok:
+        warns.append("Trial Reel hook variant is visually or verbally too similar to control (risks 2026 IG Originality Score suppression)")
+
     studio_score = 100
     if wer is not None and wer > 0.14:
         warns.append(f"ASR pronunciation WER={wer:.1%} (consider pronounce{{}} overrides for: {', '.join(suspect)})")
@@ -672,6 +933,7 @@ def verify_render(
     ]
 
     return {
+        "version": STUDIO_VERSION,
         "passed": len(errors) == 0,
         "studio_score": max(0, min(100, studio_score)),
         "viral_score": plan_eval["viral_score"],
@@ -688,29 +950,36 @@ def verify_render(
             "lufs": round(lufs, 2),
             "lra": round(lra, 2),
             "true_peak_dbtp": round(tp, 2),
+            "loudness_source": "encoded_aac_mp4" if loud_aac else "master_wav",
             "loop_edge_max_dbfs": edge_db,
             "twist_silence_dbfs": twist_db,
             "social_3mbps_ssim": ssim_3m,
             "max_right_ui_std": round(max_right_std, 2),
             "max_bottom_ui_std": round(max_bottom_std, 2),
             "safe_zone": safe_zone,
+            "dom_audit_skipped": dom_audit_skipped,
             "max_hud_spill_px": int(da.get("max_hud_spill_px", 0)),
             "tiktok_rail_spill_px": tiktok_rail_spill_px,
             "max_stage_overflow_px": max_stage_overflow,
             "max_text_collisions": max_text_collisions,
+            "max_broken_images": max_broken_images,
             "missing_beat_stamps": missing_beat_stamps,
             "beat_interval_stdev_s": beat_interval_stdev_s,
             "max_frozen_hold_s": energy.get("max_frozen_hold_s"),
             "still_pct": energy.get("still_pct"),
+            "p10_floor": energy.get("p10_floor"),
+            "peak_to_floor_ratio": energy.get("peak_to_floor_ratio"),
+            "rest_ratio_pct": energy.get("rest_ratio_pct"),
             "max_jaccard_similarity": max_jaccard,
             "frame0_contrast_ratio": frame0_contrast,
             "min_scene_contrast_ratio": min_scene_contrast,
             "min_stage_fill_ratio": min_stage_fill,
             "min_hero_height_px": min_hero_height_px,
-            "hero_scale_ok": min_hero_height_px >= 140,
-            "fonts_loaded": bool(da.get("fonts_loaded", True)),
+            "hero_scale_ok": hero_scale_ok,
+            "packaging_qa_ok": packaging_qa_ok,
+            "fonts_loaded": bool(da.get("fonts_loaded", False)),
             "frame0_std": round(frame0_std, 2),
-            "frame0_edge_density": da.get("frame0_edge_density"),
+            "frame0_edge_density": frame0_edge_density,
             "unmatched_cues": unmatched_cues,
             "alignment_source": asr.get("source", "estimated"),
             "whisper_aligned": bool(asr.get("aligned")),
@@ -720,5 +989,6 @@ def verify_render(
             "min_cut_std": round(min_cut_std, 2),
             "engine": audio["engine"],
             "voice": audio["voice"],
+            "voice_consistent": voice_consistent,
         },
     }

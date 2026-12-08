@@ -3,30 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
-  <title>Exhibit B Apex Stage v12.0</title>
+  <title>Exhibit B Apex Stage v15.0</title>
   <link rel="stylesheet" href="stage.css" />
 </head>
 <body>
   <div id="root" class="preset-exhibit_b theme-paper">
-    <!-- Inline SVG Filters for Authentic Rubber Stamp & Print Ink Distress -->
+    <!-- Inline SVG Filters for Authentic Rubber Stamp Distress, 15fps Ink Boil & Directional Velocity Motion Blur -->
     <svg id="svgDefs" width="0" height="0" style="position:absolute;pointer-events:none;">
       <defs>
         <filter id="stampDistress" x="-5%" y="-5%" width="110%" height="110%">
           <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" seed="9" result="n" />
           <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G" />
         </filter>
+        <filter id="inkBoil" x="-8%" y="-8%" width="116%" height="116%">
+          <feTurbulence id="inkBoilTurb" type="fractalNoise" baseFrequency="0.038" numOctaves="2" seed="2" result="bn" />
+          <feDisplacementMap in="SourceGraphic" in2="bn" scale="1.55" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id="velBlur" x="-12%" y="-12%" width="124%" height="124%">
+          <feGaussianBlur id="velBlurNode" in="SourceGraphic" stdDeviation="0 0" />
+        </filter>
       </defs>
     </svg>
 
     <!-- Layer 0: Archival Sunlit Drafting Paper + Grid + Sun Shaft + Tabletop Horizon + Keylight -->
     <div id="bgLayer">
-      <div id="bgGrid"></div>
+      <div id="bgGrid" class="depth-back-bg"></div>
       <div id="bgSunShaft"></div>
-      <div id="bgFloor"></div>
+      <div id="bgFloor" class="depth-back-bg"></div>
       <div id="bgPhoto"></div>
       <div id="bgKeylight"></div>
       <div id="bgVignette"></div>
-      <div id="bgGrain"></div>
       <canvas id="motesCanvas" width="1080" height="1920"></canvas>
     </div>
 
@@ -61,32 +67,43 @@
       <div id="progressRail"></div>
     </div>
 
-    <!-- Layer 4: Kinetic Frameless Editorial Captions (Strictly x in [84, 868], 0px UI spill) -->
+    <!-- Layer 4: Kinetic Frameless Editorial Captions (Strictly safe-zone clamped, 0px UI spill) -->
     <div id="captionLayer">
       <div id="captionLine"></div>
     </div>
 
-    <!-- Print-Craft Pass: 180x180 Warm Paper-Tooth Multiply + Archival Margin Rules & + Registration Marks -->
+    <!-- Print-Craft Pass: 512x512 Organic Cotton-Rag Paper Tooth + Archival Margin Rules & + Registration Marks -->
     <div id="printTooth"></div>
     <svg id="printMarks" viewBox="0 0 1080 1920" width="1080" height="1920" aria-hidden="true">
       <!-- Archival print-margin folio rules -->
-      <line class="pm-rule" x1="64" y1="128" x2="888" y2="128" />
-      <line class="pm-rule" x1="64" y1="1765" x2="888" y2="1765" />
+      <line id="pmRuleTop" class="pm-rule" x1="64" y1="128" x2="888" y2="128" />
+      <line id="pmRuleBot" class="pm-rule" x1="64" y1="1765" x2="888" y2="1765" />
       <!-- Side drafting ruler ticks -->
-      <g class="pm-ticks">
-        <line x1="22" y1="180" x2="38" y2="180" /><line x1="1042" y1="180" x2="1058" y2="180" />
-        <line x1="22" y1="420" x2="38" y2="420" /><line x1="1042" y1="420" x2="1058" y2="420" />
-        <line x1="22" y1="660" x2="38" y2="660" /><line x1="1042" y1="660" x2="1058" y2="660" />
-        <line x1="22" y1="900" x2="38" y2="900" /><line x1="1042" y1="900" x2="1058" y2="900" />
-        <line x1="22" y1="1140" x2="38" y2="1140" /><line x1="1042" y1="1140" x2="1058" y2="1140" />
-        <line x1="22" y1="1380" x2="38" y2="1380" /><line x1="1042" y1="1380" x2="1058" y2="1380" />
-        <line x1="22" y1="1620" x2="38" y2="1620" /><line x1="1042" y1="1620" x2="1058" y2="1620" />
+      <g class="pm-ticks pm-ticks-left">
+        <line x1="22" y1="180" x2="38" y2="180" />
+        <line x1="22" y1="420" x2="38" y2="420" />
+        <line x1="22" y1="660" x2="38" y2="660" />
+        <line x1="22" y1="900" x2="38" y2="900" />
+        <line x1="22" y1="1140" x2="38" y2="1140" />
+        <line x1="22" y1="1380" x2="38" y2="1380" />
+        <line x1="22" y1="1620" x2="38" y2="1620" />
+      </g>
+      <g class="pm-ticks pm-ticks-right">
+        <line x1="1042" y1="180" x2="1058" y2="180" />
+        <line x1="1042" y1="420" x2="1058" y2="420" />
+        <line x1="1042" y1="660" x2="1058" y2="660" />
+        <line x1="1042" y1="900" x2="1058" y2="900" />
+        <line x1="1042" y1="1140" x2="1058" y2="1140" />
+        <line x1="1042" y1="1380" x2="1058" y2="1380" />
+        <line x1="1042" y1="1620" x2="1058" y2="1620" />
       </g>
       <!-- 4 Corner + Registration Crosshairs (ep002 Champion signature) -->
-      <g class="pm-cross">
+      <g class="pm-cross pm-cross-left">
         <line x1="36" y1="248" x2="56" y2="248" /><line x1="46" y1="238" x2="46" y2="258" />
-        <line x1="906" y1="248" x2="926" y2="248" /><line x1="916" y1="238" x2="916" y2="258" />
         <line x1="36" y1="1404" x2="56" y2="1404" /><line x1="46" y1="1394" x2="46" y2="1414" />
+      </g>
+      <g class="pm-cross pm-cross-right">
+        <line x1="906" y1="248" x2="926" y2="248" /><line x1="916" y1="238" x2="916" y2="258" />
         <line x1="906" y1="1404" x2="926" y2="1404" /><line x1="916" y1="1394" x2="916" y2="1414" />
       </g>
     </svg>
@@ -110,6 +127,8 @@
     <div id="stampEndCard"></div>
   </div>
 
+  <script src="motion.js"></script>
+  <script src="map_geo.js"></script>
   <script src="stage_core.js"></script>
   <script src="stage_scenes.js"></script>
 </body>

@@ -1,4 +1,4 @@
-# 60 Pre-Validated High-Velocity Faceless Topics + Newsroom Trend-Jacking Prompts (v7.0)
+# 60 Pre-Validated High-Velocity Faceless Topics + Newsroom Trend-Jacking Prompts (v13.0)
 
 Every topic below is pre-screened against the **5 Viral Multipliers** (*Everyday Villain, Verifiable Math Delta, Iconic Frame-0 Physical Object, 3-Second DM Send Reflex, and Series Sequel Depth*). Always run `2–3` fresh `google_search` queries before scripting to verify exact current figures and bind every calculation in `computed_values`.
 

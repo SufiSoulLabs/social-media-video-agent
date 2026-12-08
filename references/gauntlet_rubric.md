@@ -1,34 +1,34 @@
-# The Gauntlet Independent Critic Rubric (`Builder ≠ Judge`, v9.0)
+# The Gauntlet Independent Critic Rubric (`Builder ≠ Judge`, v15.0)
 
-Adapted from the top-performing 2026 motion-film QA loops (`echris6/motion-video-kit`, `feitangyuan/onetake`, `heygen-com/hyperframes`, and the Exhibit B `ep002` Champion benchmark).
+Adapted from top-performing 2026 motion-film QA loops and calibrated to the official Exhibit B `ep002` Champion benchmark + fail-closed 25 hard broadcast gates.
 
 ## Golden Laws of The Gauntlet
 1. **Builder ≠ Judge:** Never rely solely on the builder agent's own self-approval. For every flagship or Trial-A/B episode, spawn a **fresh read-only critic subagent** (`invoke_subagent(TypeName="research", Role="Gauntlet Visual Critic")`) and hand it **ONLY**:
    - The official `ep002` Champion visual north-star frames (`references/champion_ep002/01_opener_tape_reel.png`, `02_illustrated_polaroids.png`, `03_noir_brain_xray.png`, `04_closer_scale_compass.png`)
-   - The rendered artifacts (`qa_sheet.png`, `transition_sheet.png`, `cover_4x5.png`, `story_card.png`, `carousel/slide_01.png`, `carousel/slide_0N.png`)
-   - The mechanical measurements (`qa_report.json`, `energy_profile.json`)
+   - The rendered artifacts (`champion_parity.png` 6-panel board — **mandatory BLOCKER if missing**, `qa_sheet.png`, `transition_sheet.png`, `cover_4x5.png`, `story_card.png`, `carousel/slide_01.png`, `carousel/slide_02.png`, `carousel/slide_0N.png`)
+   - The mechanical measurements (`qa_report.json` fail-closed 25 gates, `energy_profile.json` w/ `p10_floor`/`p95_peak`)
    - The original 1-line topic brief
    - **NEVER** give the critic the builder's excuse, rationale, or "what I tried to fix."
-2. **Default Status is `REVISE`:** The render must *earn* `SHIP` by clearing all 10 criteria below on pixels and measurements — matching `ep002`'s quiet *New Yorker* physical-storytelling soul rather than crowded spreadsheet cards.
+2. **Default Status is `REVISE`:** The render must *earn* `SHIP` by clearing all 10 criteria below on actual pixels and measurements — matching `ep002`'s quiet *New Yorker* physical-storytelling soul rather than crowded spreadsheet cards.
 3. **Fix the Biggest Gap First:** Never average away a weak Frame 0 with a pretty Scene 5.
 4. **Keep a Ledger (`gauntlet_ledger.md`):** Record every round (`python3 scripts/gauntlet_critic.py <out_dir> --log-round N --verdict SHIP|REVISE --notes "..."`).
 
 ---
 
-## 10-Point Broadcast Critic Checklist
+## 10-Point Broadcast Critic Checklist (v15.0)
 
 | # | Criterion | Pass Bar (Top 0.1% — `ep002` Champion Parity) | Automatic `REVISE` Trigger |
 |---|---|---|---|
-| **1** | **Frame-0 Muted Scroll-Stop** | Finished, high-contrast composition at `t=0.00s` with monumental frameless `Instrument Serif` masthead + crimson `3px` thesis ribbon or iconic physical prop. | Half-faded opener, blank band, generic SaaS pill card, or Frame-0 punchline spoiler. |
-| **2** | **Hero Scale, Negative Space & Physical Soul** | Physical storytelling metaphors (props, Polaroids, brass scales, X-Ray blueprints) with **45–55% quiet breathing negative space** on 80% Sunlit Archival Paper (`#F7F3EA`) + 20% Luminous Prussian-Slate Noir (`#141F33`). | Crowding 70%+ of frames with spreadsheet boxes/dollar tiles, "small card on a void", or flat black backgrounds. |
-| **3** | **Transition & Seam Integrity (`transition_sheet.png`)** | Every cut `[cut-3f, cut, cut+3f]` is clean: zero blank flashes, zero color inversion, zero spliced words mid-wipe. | Any 1-frame white/black blink, text-over-text crossfade splice, or unrelated jump. |
-| **4** | **Motion Energy (`energy_profile.json`)** | `max_frozen_hold_s <= 1.8s` (excluding intentional twist silence & end card), varied shot rhythm. | Slide-deck feel where `> 60%` of frames are static with frozen holds `> 2.0s`. |
-| **5** | **UI Safe Zones & 0px Overflow** | `max_hud_spill_px == 0`, `max_stage_overflow_px == 0`, `max_text_collisions == 0`, clean right/bottom IG/TT deadzones, crisp Monocle hairline folio header + `3px` rail. | Any clipped headline, text touching the right action rail, or caption colliding with stage card. |
-| **6** | **Typography & Accent Discipline** | Crisp bundled `Instrument Serif` + `Newsreader` + 4-weight `IBM Plex Mono` + `Inter`, frameless `Newsreader` captions with `3px` solid crimson/brass active-word ink block, WCAG contrast `>= 4.5:1`. | Default system font fallback, illegible sub-labels, bouncy karaoke captions, or crimson splashed everywhere. |
-| **7** | **Cutout & Print Materiality** | Matte gouache cutouts grounded on the tabletop horizon with soft elliptical contact shadows, `3px` architectural plates (`1px` hairline + `3px` top accent bar), warm paper-tooth multiply grain & `+` registration marks, zero jagged halos or AI garbled text. | White box borders around cutout, bloated `22px` SaaS pill boxes, glossy 3D plastic stock look, or gibberish AI text. |
-| **8** | **Broadcast Audio & Sync** | `-14.0 ± 1.5 LUFS`, `TP <= -1.0 dBTP`, `260ms` pre-twist silence verified, `unmatched_cues == []`, zero room-tone hiss. | Clipping, muffled voice, missed `at_word` beat cues, or audible static on phone speakers. |
-| **9** | **Profile Grid & Carousel Conversion** | `cover_4x5.png` is museum-shelf legible at tiny thumbnail size; Slide 1 hooks and Final Slide drives Save/Follow. | Cropped cover headline, redundant cover text, or weak/missing closer CTA. |
-| **10** | **Shareability & Loop Payoff** | Concrete verified math (`math_errors == []`), zero AI-slop, unmistakable DM-send reflex (`send_persona`), crisp loop or signature stamp closer. | Generic explainer tone, engagement bait ("comment YES"), or dead-air outro. |
+| **1** | **Frame-0 Muted Scroll-Stop & Squint Test** | Finished, 100% settled composition at `t=0.00s` with monumental balanced `Instrument Serif` masthead (`layout: "masthead"` or editorial title) + crisp living/gouache prop or thesis ribbon, Frame-0 edge density in `0.008..0.35`, and `90×160` squint-test contrast spread `>= 45.0`. | Half-faded opener, blank band, flat low-contrast thumbnail (`squint_contrast_spread < 45`), weak filler opener (`So/And/But/Well`), or Frame-0 punchline spoiler. |
+| **2** | **Hero Scale, Negative Space & Physical Soul** | Physical storytelling metaphors (living 15fps animated SVG props, 20 native transparent RGBA gouache cutouts, Natural Earth 110m photo-pinned 3D cartography, thermal receipts, Polaroids, X-Ray loupes) with **45–55% quiet breathing negative space** and `min_hero_height_px >= 140px` across one of the 3 curated presets (`exhibit_b`, `cartography`, `terminal_noir`). | Crowding 70%+ of frames with spreadsheet boxes, undersized hero (`< 140px`), broken `<img>` (`max_broken_images > 0`), 3× repeated archetypes/cameras, or flat black backgrounds. |
+| **3** | **Transition & Seam Integrity (`transition_sheet.png`)** | Every cut `±6f` straddle (`cuts_straddle_pm6f_verified`) & `[-3f, 0f, +3f]` strip is clean (`object_carry` spatial morph, `tear_away`, `whip_pan`, `page_flip`): zero blank flashes, zero prop-over-text overlap, zero duplicate props, continuous non-blinking captions, scoped `#stageViewport.theme-*` polarity transitions. | Any 1-frame white/black blink, prop-over-text overlap, text-over-text crossfade splice, duplicate cutout during `object_carry`, or global CSS theme flash. |
+| **4** | **Motion Energy & Chapter Sync (`energy_profile.json`)** | Foreground stage-cropped `max_frozen_hold_s <= 1.8s`, healthy `p10_floor`/`p95_peak`/`peak_to_floor_ratio` dynamic motion arc (spring-physics settle + breathing rest), no scene `> 8.5s` without mid-scene beat cues, exact scene-locked Monocle folio rail (`01..04`). | Slide-deck feel (`still_pct > 55%`), frozen holds `> 1.8s`, FFmpeg measurement failure (fail-closed!), or lagging folio chapters. |
+| **5** | **UI Safe Zones & Unified 780px Right-Rail Guard** | `max_hud_spill_px == 0`, `max_stage_overflow_px == 0`, `max_text_collisions == 0`, `tiktok_rail_spill_px == 0` in `--safe-zone universal|tiktok`, and TikTok right-rail pixel clutter `right_rail_std <= 22.0` (`gauntlet_critic.py`). | Any clipped headline, text/clutter intruding into the `x >= 780` TikTok action rail, or caption colliding with stage card. |
+| **6** | **Typography & Accent Discipline** | All 9 bundled subsetted OFL TTFs loaded (`Instrument Serif`, `Newsreader`, 4-weight `IBM Plex Mono`, `Inter`), curly typographic smart quotes & em-dashes, frameless `Newsreader` captions with `3px` solid crimson/brass active-word ink block, true pixel-sampled WCAG contrast `>= 4.5:1`. | System font fallback, straight ASCII quotes in display copy, illegible sub-labels over photos (`< 4.5:1`), or crimson splashed everywhere. |
+| **7** | **Cutout, Cartography & Print Materiality** | Native transparent RGBA gouache cutouts (post-rescale alpha-decontaminated) & living SVG props with height-coupled elliptical shadows, genuine Natural Earth 110m landmasses + 30° graticule + 3D-locked pins + gliding transit marker on `map_3d`, `-256px`-bleed `#printTooth` cotton grain, 15fps `#inkBoil`, LUT-matched packaging, `SSIM >= 0.95` at 3.2 Mbps. | White box halos around cutout, drifting 3D map pins, jagged raster artifacts, or gibberish AI text. |
+| **8** | **Broadcast Audio & Sync (Encoded AAC)** | Encoded AAC `final_video.mp4` hits `-14.0 ± 1.5 LUFS`, `TP <= -0.3 dBTP`, `260ms` pre-twist silence verified, `consistent_neural_voice == true` (`edge-tts` / `kokoro-onnx` / clean `--voice-wav`), fractional-delay Karplus-Strong piano, `-52 dBFS` room tone, stereo `pen_underline` + living-prop Foley, `unmatched_cues == []`. | Clipping, muffled voice, mid-episode voice switch, missed `at_word` beat cues, double fade on custom music, or audible static. |
+| **9** | **Profile Grid & LUT-Matched Slide-2 Resurface Packaging** | `packaging_qa_ok == true` (fail-closed, `0px` overflow); LUT-matched `cover_4x5.png` museum-shelf legible at tiny `3×3` grid scale (`grid-preview`); Slide 1 hooks, Slide 2 acts as an independent Resurface hook (not duplicated on Slide 3+), and Final Slide drives Comment-to-DM Save/Follow. | Cropped cover headline, LUT color mismatch vs video, low-contrast closer button, or duplicated Slide-2 content. |
+| **10** | **Shareability, Number Grounding, Trial Originality & Loop Payoff** | Exact verified math (`math_errors == []`), expanded default-on number grounding (`ungrounded_numbers == []`), dual visual+verbal `trial_hook_originality_distinct == true` (`frame0_pixel_diff >= 8.0` AND `narration_distinct`), zero AI-slop, `<= 40-char` YT Shorts title, unmistakable `send_persona` DM reflex, crisp loop or tonic-resolved stamp closer. | Hallucinated on-screen numbers, clone Trial Reel hook variants, engagement bait, or dead-air outro. |
 
 ---
 
@@ -38,11 +38,13 @@ You are an independent, ruthless Broadcast Video Critic (Builder != Judge). Your
 Inspect ONLY these files using view_file:
 - references/champion_ep002/01_opener_tape_reel.png (visual north star)
 - references/champion_ep002/03_noir_brain_xray.png (noir north star)
+- <out_dir>/champion_parity.png (6-panel parity board — BLOCKER if absent)
 - <out_dir>/qa_sheet.png
 - <out_dir>/transition_sheet.png
 - <out_dir>/cover_4x5.png
 - <out_dir>/story_card.png
 - <out_dir>/carousel/slide_01.png
+- <out_dir>/carousel/slide_02.png
 - <out_dir>/qa_report.json
 - <out_dir>/energy_profile.json
 
